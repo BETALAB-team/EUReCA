@@ -20,6 +20,7 @@ from eureca_building.config import CONFIG
 
 CONFIG.output_path = sys.argv[1]
 pairs = [
+    ("eureca_building.fluids_properties", "eureca.building.physics.fluids_properties", "air_properties"),
     ("eureca_building._geometry_auxiliary_functions", "eureca.building.geometry.polygons", "polygon_area"),
     ("eureca_building._VDI6007_auxiliary_functions", "eureca.building.physics.vdi6007", "tri2star"),
     ("eureca_building.material", "eureca.building.physics.material", "Material"),
@@ -76,6 +77,16 @@ assert zone.AirHandlingUnit is ahu.AirHandlingUnit
 assert zone.HeatRecoveryUnit is ahu.HeatRecoveryUnit
 assert importlib.import_module("eureca.city.city").AirHandlingUnit is ahu.AirHandlingUnit
 assert pickle.loads(b"ceureca_building.air_handling_unit\\nHeatRecoveryUnit\\n.") is ahu.HeatRecoveryUnit
+fluids = importlib.import_module("eureca.building.physics.fluids_properties")
+ventilation = importlib.import_module("eureca_building.ventilation")
+assert ventilation.air_properties is zone.air_properties is ahu.air_properties is fluids.air_properties
+assert dhw.water_properties is canonical_systems.water_properties is fluids.water_properties
+assert zone.vapour_properties is ahu.vapour_properties is fluids.vapour_properties
+assert canonical_systems.fuels_pci is fluids.fuels_pci
+legacy_fluids = importlib.import_module("eureca_building.fluids_properties")
+from unittest.mock import patch
+with patch.dict(legacy_fluids.air_properties, {"density": 1.25}):
+    assert ventilation.air_properties["density"] == fluids.air_properties["density"] == 1.25
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
