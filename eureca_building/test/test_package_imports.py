@@ -35,6 +35,7 @@ pairs = [
     ("eureca_building.solar_thermal_system", "eureca.building.system.solar_thermal_system", "SolarThermal_Collector"),
     ("eureca_building.systems", "eureca.building.system.systems", "System"),
     ("eureca_ubem.systems_templates", "eureca.city.systems_templates", "load_system_templates"),
+    ("eureca_ubem.envelope_types", "eureca.city.envelope_types", "EnvelopeType"),
     ("eureca_ubem.city", "eureca.city.city", "City"),
 ]
 for legacy, canonical, class_name in pairs:
@@ -127,6 +128,11 @@ for name in ("hvac_heating_systems_classes", "hvac_cooling_systems_classes"):
     assert registry is getattr(templates, name) is getattr(canonical_systems, name)
     with patch.dict(registry, {"fixture": object}):
         assert getattr(canonical_systems, name)["fixture"] is object
+envelopes = importlib.import_module("eureca.city.envelope_types")
+assert importlib.import_module("eureca.city.city").load_envelopes is envelopes.load_envelopes
+assert envelopes.ConstructionDataset is dataset.ConstructionDataset
+assert envelopes.Construction is construction.Construction
+assert envelopes.SimpleWindow is window.SimpleWindow
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
