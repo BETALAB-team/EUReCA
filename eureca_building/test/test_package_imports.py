@@ -26,6 +26,7 @@ pairs = [
     ("eureca_building._VDI6007_auxiliary_functions", "eureca.building.physics.vdi6007", "tri2star"),
     ("eureca_building.material", "eureca.building.physics.material", "Material"),
     ("eureca_building.window", "eureca.building.physics.window", "SimpleWindow"),
+    ("eureca_building.construction_dataset", "eureca.building.physics.construction_dataset", "ConstructionDataset"),
     ("eureca_building.air_handling_unit", "eureca.building.system.air_handling_unit", "AirHandlingUnit"),
     ("eureca_building.pv_system", "eureca.building.system.pv_system", "PV_system"),
     ("eureca_building.domestic_hot_water", "eureca.building.occupant.domestic_hot_water", "DomesticHotWater"),
@@ -74,6 +75,12 @@ assert construction.AirGapMaterial is material.AirGapMaterial
 assert pickle.loads(b"ceureca_building.material\\nAirGapMaterial\\n.") is material.AirGapMaterial
 window = importlib.import_module("eureca.building.physics.window")
 assert importlib.import_module("eureca_building.surface").SimpleWindow is window.SimpleWindow
+dataset = importlib.import_module("eureca.building.physics.construction_dataset")
+assert dataset.SimpleWindow is window.SimpleWindow
+assert dataset.Material is material.Material
+assert dataset.AirGapMaterial is material.AirGapMaterial
+assert dataset.Construction is construction.Construction
+assert importlib.import_module("eureca_ubem.envelope_types").ConstructionDataset is dataset.ConstructionDataset
 ahu = importlib.import_module("eureca.building.system.air_handling_unit")
 assert zone.AirHandlingUnit is ahu.AirHandlingUnit
 assert zone.HeatRecoveryUnit is ahu.HeatRecoveryUnit
