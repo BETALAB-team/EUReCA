@@ -17,10 +17,10 @@ import logging
 import pandas as pd
 import numpy as np
 
-from eureca_building.systems_info import systems_info
+from .systems_info import systems_info
+from .solar_thermal_system import SolarThermal_Collector
 from eureca_building.fluids_properties import fuels_pci, water_properties
 from eureca_building.config import CONFIG
-from eureca_building.solar_thermal_system import SolarThermal_Collector
 
 # including Systems info from system_info json
 global systems_info_dict

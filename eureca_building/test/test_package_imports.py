@@ -21,6 +21,8 @@ from eureca_building.config import CONFIG
 CONFIG.output_path = sys.argv[1]
 pairs = [
     ("eureca_building.internal_load", "eureca.building.occupant.internal_load", "People"),
+    ("eureca_building.systems_info", "eureca.building.system.systems_info", "systems_info"),
+    ("eureca_building.solar_thermal_system", "eureca.building.system.solar_thermal_system", "SolarThermal_Collector"),
     ("eureca_building.systems", "eureca.building.system.systems", "System"),
     ("eureca_ubem.city", "eureca.city.city", "City"),
 ]
@@ -31,7 +33,8 @@ for legacy, canonical, class_name in pairs:
     assert importlib.import_module(second) is original
     assert getattr(importlib.import_module(legacy.rpartition(".")[0]), legacy.rpartition(".")[2]) is original
     expected = getattr(original, class_name)
-    assert pickle.loads(pickle.dumps(expected)) is expected
+    if isinstance(expected, type):
+        assert pickle.loads(pickle.dumps(expected)) is expected
     # Protocol 0 GLOBAL uses the legacy import string stored in older pickles.
     old_reference = f"c{legacy}\\n{class_name}\\n.".encode("ascii")
     assert pickle.Unpickler(BytesIO(old_reference)).load() is expected
@@ -39,6 +42,10 @@ for legacy, canonical, class_name in pairs:
 legacy_systems = importlib.import_module("eureca_building.systems")
 canonical_systems = importlib.import_module("eureca.building.system.systems")
 assert legacy_systems.hvac_heating_systems_classes is canonical_systems.hvac_heating_systems_classes
+assert canonical_systems.systems_info is importlib.import_module("eureca_building.systems_info").systems_info
+assert canonical_systems.SolarThermal_Collector is importlib.import_module(
+    "eureca_building.solar_thermal_system"
+).SolarThermal_Collector
 assert importlib.import_module("eureca.city.city").CONFIG is CONFIG
 """
     subprocess.run(
