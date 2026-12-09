@@ -20,6 +20,7 @@ from eureca_building.config import CONFIG
 
 CONFIG.output_path = sys.argv[1]
 pairs = [
+    ("eureca_building.units", "eureca.building.physics.units", "units"),
     ("eureca_building.fluids_properties", "eureca.building.physics.fluids_properties", "air_properties"),
     ("eureca_building._geometry_auxiliary_functions", "eureca.building.geometry.polygons", "polygon_area"),
     ("eureca_building._VDI6007_auxiliary_functions", "eureca.building.physics.vdi6007", "tri2star"),
@@ -87,6 +88,17 @@ legacy_fluids = importlib.import_module("eureca_building.fluids_properties")
 from unittest.mock import patch
 with patch.dict(legacy_fluids.air_properties, {"density": 1.25}):
     assert ventilation.air_properties["density"] == fluids.air_properties["density"] == 1.25
+building_units = importlib.import_module("eureca.building.physics.units")
+legacy_units = importlib.import_module("eureca_building.units")
+assert construction.units is material.units is window.units is building_units.units
+assert material.material_limits is building_units.material_limits
+assert window.window_material_limits is building_units.window_material_limits
+with patch.dict(legacy_units.units, {"length": "[test length]"}):
+    assert material.units["length"] == construction.units["length"] == "[test length]"
+with patch.dict(legacy_units.material_limits, {"thickness": [0., .2]}):
+    assert material.material_limits["thickness"] == [0., .2]
+with patch.dict(legacy_units.window_material_limits, {"window_u_value": [.2, 4.]}):
+    assert window.window_material_limits["window_u_value"] == [.2, 4.]
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
