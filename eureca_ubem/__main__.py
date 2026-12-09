@@ -38,7 +38,7 @@ def main(argv=None):
 
     # City imports the active configuration when its module is loaded.
     load_config(settings)
-    from eureca_ubem.city import City
+    from eureca.city.city import City
 
     city = City(
         city_model=str(input_dir / "Example_District - Copia.geojson"),

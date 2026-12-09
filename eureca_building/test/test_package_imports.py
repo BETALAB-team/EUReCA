@@ -1,0 +1,48 @@
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("legacy_first", [False, True])
+def test_legacy_and_domain_imports_share_modules(tmp_path, legacy_first):
+    script = """
+import importlib
+from io import BytesIO
+import pickle
+import sys
+
+from eureca_building.config import CONFIG
+
+CONFIG.output_path = sys.argv[1]
+pairs = [
+    ("eureca_building.internal_load", "eureca.building.occupant.internal_load", "People"),
+    ("eureca_building.systems", "eureca.building.system.systems", "System"),
+    ("eureca_ubem.city", "eureca.city.city", "City"),
+]
+for legacy, canonical, class_name in pairs:
+    first, second = (legacy, canonical) if sys.argv[2] == "True" else (canonical, legacy)
+    assert first not in sys.modules and second not in sys.modules
+    original = importlib.import_module(first)
+    assert importlib.import_module(second) is original
+    assert getattr(importlib.import_module(legacy.rpartition(".")[0]), legacy.rpartition(".")[2]) is original
+    expected = getattr(original, class_name)
+    assert pickle.loads(pickle.dumps(expected)) is expected
+    # Protocol 0 GLOBAL uses the legacy import string stored in older pickles.
+    old_reference = f"c{legacy}\\n{class_name}\\n.".encode("ascii")
+    assert pickle.Unpickler(BytesIO(old_reference)).load() is expected
+
+legacy_systems = importlib.import_module("eureca_building.systems")
+canonical_systems = importlib.import_module("eureca.building.system.systems")
+assert legacy_systems.hvac_heating_systems_classes is canonical_systems.hvac_heating_systems_classes
+assert importlib.import_module("eureca.city.city").CONFIG is CONFIG
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
+        cwd=ROOT,
+        check=True,
+    )

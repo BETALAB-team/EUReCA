@@ -26,7 +26,7 @@ Main_Parametrico.py
 Elenco_pacchetti.txt
 /Input/Belzoni_508_h_c_plant_no_ed_grandi.json
 /eu_en/
-/eureca/
+/eureca/**/__pycache__/
 /.vscode/
 /output_folder/
 ~$*.xlsx

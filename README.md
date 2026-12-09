@@ -161,7 +161,7 @@ import os
 from eureca_building.config import load_config
 load_config("path_to_your_config\\config.json")
 
-from eureca_ubem.city import City
+from eureca.city.city import City
 
 # SET INPUT FILES
 weather_file = os.path.join(".","path_to_you_input","weather_file.epw")
@@ -180,6 +180,12 @@ city_geojson = City(
 )
 city_geojson.simulate(print_single_building_results=True, output_type="csv")
 ```
+
+The `eureca` package groups code by domain. City simulation lives in
+`eureca.city`, and the first building modules are grouped under
+`eureca.building.system` and `eureca.building.occupant`. Existing imports
+from `eureca_ubem.city`, `eureca_building.systems`, and
+`eureca_building.internal_load` resolve to the same modules.
 
 ### Output report
 If `output_folder=os.path.join(".","your_output_folder")` is set, outputs are printed in the output folder.
