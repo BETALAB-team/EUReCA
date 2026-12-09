@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 
-INPUTS = Path(__file__).resolve().parents[2] / "eureca_ubem" / "Input"
+INPUTS = Path(__file__).resolve().parents[2] / "examples" / "district" / "inputs"
 
 
 def test_cityjson_cube_matches_geojson(tmp_path, monkeypatch):
