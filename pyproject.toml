@@ -47,6 +47,7 @@ Homepage = 'https://github.com/BETALAB-team/EUReCA'
 packages  = [
 "eureca",
 "eureca.building",
+"eureca.building.geometry",
 "eureca.building.occupant",
 "eureca.building.system",
 "eureca.city",

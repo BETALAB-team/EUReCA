@@ -20,6 +20,7 @@ from eureca_building.config import CONFIG
 
 CONFIG.output_path = sys.argv[1]
 pairs = [
+    ("eureca_building._geometry_auxiliary_functions", "eureca.building.geometry.polygons", "polygon_area"),
     ("eureca_building.internal_load", "eureca.building.occupant.internal_load", "People"),
     ("eureca_building.systems_info", "eureca.building.system.systems_info", "systems_info"),
     ("eureca_building.solar_thermal_system", "eureca.building.system.solar_thermal_system", "SolarThermal_Collector"),
@@ -33,7 +34,7 @@ for legacy, canonical, class_name in pairs:
     assert importlib.import_module(second) is original
     assert getattr(importlib.import_module(legacy.rpartition(".")[0]), legacy.rpartition(".")[2]) is original
     expected = getattr(original, class_name)
-    if isinstance(expected, type):
+    if callable(expected):
         assert pickle.loads(pickle.dumps(expected)) is expected
     # Protocol 0 GLOBAL uses the legacy import string stored in older pickles.
     old_reference = f"c{legacy}\\n{class_name}\\n.".encode("ascii")
@@ -47,6 +48,9 @@ assert canonical_systems.SolarThermal_Collector is importlib.import_module(
     "eureca_building.solar_thermal_system"
 ).SolarThermal_Collector
 assert importlib.import_module("eureca.city.city").CONFIG is CONFIG
+polygons = importlib.import_module("eureca.building.geometry.polygons")
+assert importlib.import_module("eureca_building.surface").polygon_area is polygons.polygon_area
+assert importlib.import_module("eureca.city.city").normal_versor_2 is polygons.normal_versor_2
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
