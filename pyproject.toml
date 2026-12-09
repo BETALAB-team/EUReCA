@@ -49,6 +49,7 @@ packages  = [
 "eureca.building",
 "eureca.building.geometry",
 "eureca.building.occupant",
+"eureca.building.physics",
 "eureca.building.system",
 "eureca.city",
 "eureca_building",
