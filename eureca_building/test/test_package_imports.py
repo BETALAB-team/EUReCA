@@ -36,6 +36,7 @@ pairs = [
     ("eureca_building.systems", "eureca.building.system.systems", "System"),
     ("eureca_ubem.systems_templates", "eureca.city.systems_templates", "load_system_templates"),
     ("eureca_ubem.envelope_types", "eureca.city.envelope_types", "EnvelopeType"),
+    ("eureca_ubem.end_uses", "eureca.city.end_uses", "EndUse"),
     ("eureca_ubem.city", "eureca.city.city", "City"),
 ]
 for legacy, canonical, class_name in pairs:
@@ -133,6 +134,14 @@ assert importlib.import_module("eureca.city.city").load_envelopes is envelopes.l
 assert envelopes.ConstructionDataset is dataset.ConstructionDataset
 assert envelopes.Construction is construction.Construction
 assert envelopes.SimpleWindow is window.SimpleWindow
+end_uses = importlib.import_module("eureca.city.end_uses")
+legacy_end_uses = importlib.import_module("eureca_ubem.end_uses")
+assert end_uses.CONFIG is CONFIG
+assert end_uses.np.random is legacy_end_uses.np.random is dhw.np.random
+assert importlib.import_module("eureca.city.city").load_schedules is end_uses.load_schedules
+assert end_uses.DomesticHotWater is dhw.DomesticHotWater
+with patch.object(legacy_end_uses, "CONFIG", replacement_config):
+    assert end_uses.CONFIG is replacement_config
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
