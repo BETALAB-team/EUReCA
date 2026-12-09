@@ -1,0 +1,97 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+
+INPUTS = Path(__file__).resolve().parents[2] / "eureca_ubem" / "Input"
+
+
+def test_cityjson_cube_matches_geojson(tmp_path, monkeypatch):
+    from eureca_building.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "output_path", str(tmp_path))
+    from eureca_ubem.city import City
+
+    origin = (726000, 5032600, 0)
+    side_length = 16.5
+    floors = 5
+    attributes = {
+        "Envelope": "1981-1990",
+        "End Use": "services",
+        "Heating System": "Traditional Gas Boiler, Centralized, Low Temp Radiator",
+        "Cooling System": "A-A split",
+        "Solar technologies": "",
+    }
+    cityjson = {
+        "type": "CityJSON",
+        "version": "1.1",
+        "transform": {"scale": [0.5, 0.5, 0.5], "translate": origin},
+        "metadata": {"referenceSystem": "https://www.opengis.net/def/crs/EPSG/0/32632"},
+        "vertices": [
+            [0, 0, 0], [33, 0, 0], [33, 33, 0], [0, 33, 0],
+            [0, 0, 33], [33, 0, 33], [33, 33, 33], [0, 33, 33],
+        ],
+        "CityObjects": {
+            "1": {
+                "type": "Building",
+                "attributes": attributes,
+                "geometry": [{
+                    "type": "MultiSurface",
+                    "lod": "2",
+                    "boundaries": [
+                        [[3, 2, 1, 0]], [[4, 5, 6, 7]], [[0, 1, 5, 4]],
+                        [[1, 2, 6, 5]], [[2, 3, 7, 6]], [[3, 0, 4, 7]],
+                    ],
+                }],
+            },
+        },
+    }
+    footprint = [
+        [origin[0] + x, origin[1] + y]
+        for x, y in ((0, 0), (side_length, 0), (side_length, side_length),
+                     (0, side_length), (0, 0))
+    ]
+    geojson = {
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::32632"}},
+        "features": [{
+            "type": "Feature",
+            "properties": {**attributes, "id": 1, "Name": "1", "Height": side_length, "Floors": floors},
+            "geometry": {"type": "Polygon", "coordinates": [footprint]},
+        }],
+    }
+
+    def load_city(name, contents):
+        path = tmp_path / name
+        path.write_text(json.dumps(contents), encoding="utf-8")
+        return City(
+            city_model=str(path),
+            epw_weather_file=str(INPUTS / "ITA_Venezia-Tessera.161050_IGDG.epw"),
+            end_uses_types_file=str(INPUTS / "Schedules_total.xlsx"),
+            envelope_types_file=str(INPUTS / "Materials.xlsx"),
+            systems_templates_file=str(INPUTS / "systems.xlsx"),
+            shading_calculation=False,
+            building_model="1C",
+            output_folder=str(tmp_path / path.stem),
+        )
+
+    city = load_city("cube.json", cityjson)
+    reference = load_city("footprint.geojson", geojson)
+    for model in (city, reference):
+        assert list(model.buildings_objects) == ["1"]
+        zone, = model.buildings_objects["1"]._thermal_zones_list
+        assert zone._net_floor_area == pytest.approx(side_length ** 2 * floors)
+        assert zone._volume == pytest.approx(side_length ** 3)
+        exterior = [surface for surface in zone._surface_list
+                    if surface.surface_type in ("GroundFloor", "Roof", "ExtWall")]
+        assert sorted(surface.surface_type for surface in exterior) == [
+            "ExtWall", "ExtWall", "ExtWall", "ExtWall", "GroundFloor", "Roof",
+        ]
+        assert all(surface._area == pytest.approx(side_length ** 2) for surface in exterior)
+        vertices = np.concatenate([surface._vertices for surface in exterior])
+        np.testing.assert_allclose(vertices.min(axis=0), origin, rtol=0, atol=1e-8)
+        np.testing.assert_allclose(vertices.max(axis=0), np.array(origin) + side_length,
+                                   rtol=0, atol=1e-8)
+    assert city.output_geojson.geometry.iloc[0].equals(reference.output_geojson.geometry.iloc[0])

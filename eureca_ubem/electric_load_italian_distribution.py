@@ -133,15 +133,14 @@ for k, el in electric_load_italian_distribution["National_distributions"].items(
         electric_load_italian_dict[f"PDF {k}"] = None
 
 def get_italian_random_el_loads(number, region):
-    """This function creates a df of stochastic annual appliances electric consumption from ISTAT dataset.
-    The calculation is done for each type of appliance and a input number of dwellings
+    """Sample annual household appliance electricity use from ISTAT data.
 
     Parameters
     ----------
     number : int
-        number of dwellings
+        Number of dwellings to sample.
     region : str
-        Italian region from which take the data. Available:
+        Italian region whose appliance ownership rates are used. Available:
         ValleDAosta, Piemonte, Liguria, Lombardia, Veneto, TrentinoAltoAdige,
         FriuliVeneziaGiulia, EmiliaRomagna, Umbria, Toscana, Marche, Abruzzo,
         Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
@@ -149,12 +148,13 @@ def get_italian_random_el_loads(number, region):
     Returns
     -------
     pandas.DataFrame
-        Dataframe with row number of units to get, columns appliances types
+        One row per dwelling and one column per appliance, plus the total
+        consumption in the "Tot" column.
 
     Raises
     ------
     ValueError
-        Error in case reagion is not an allowed value
+        If the region is unsupported.
     """
     if region not in ["ValleDAosta", "Piemonte", "Liguria", "Lombardia", "Veneto", "TrentinoAltoAdige",
         "FriuliVeneziaGiulia", "EmiliaRomagna", "Umbria", "Toscana", "Marche", "Abruzzo",
@@ -164,17 +164,19 @@ Region not valid: {region}. Allowed regions: ValleDAosta, Piemonte, Liguria, Lom
 FriuliVeneziaGiulia, EmiliaRomagna, Umbria, Toscana, Marche, Abruzzo,
 Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
 """)
-    values = pd.DataFrame(np.random.random(size = (number,12)), columns = electric_load_italian_dict["Appliances_penetration"].columns)
-    appl_presence = electric_load_italian_dict["Appliances_penetration"].loc[region] > values
-    # appl = appl_presence[appl_presence == True]
-    # appl = pd.Series(np.random.random(size = len(appl)), index = appl.index)
+    ownership_draws = np.random.random(size=(number, 12))
+    ownership_rates = electric_load_italian_dict["Appliances_penetration"]
+    ownership_thresholds = pd.DataFrame(ownership_draws, columns=ownership_rates.columns)
+    appliance_present = ownership_rates.loc[region] > ownership_thresholds
+
     loads = pd.DataFrame()
-    for ap in appl_presence.columns:
-        loads[ap] = electric_load_italian_dict[f"PDF {ap}"].rvs(size = number) * appl_presence[ap]
+    for appliance in appliance_present.columns:
+        # Draw for every dwelling before masking those without the appliance.
+        annual_consumption = electric_load_italian_dict[f"PDF {appliance}"].rvs(size=number)
+        loads[appliance] = annual_consumption * appliance_present[appliance]
 
-    loads["Tot"] = loads.sum(axis =1)
-
-    return loads #, loads[loads!=0]
+    loads["Tot"] = loads.sum(axis=1)
+    return loads
 
 
 # import time

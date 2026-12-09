@@ -1,5 +1,4 @@
-"""This module includes classes and functions to manage weather file
-"""
+"""Read EPW weather data and prepare it for building simulations."""
 
 __author__ = "Enrico Prataviera"
 __credits__ = ["Enrico Prataviera"]
@@ -19,12 +18,34 @@ import pandas as pd
 from eureca_building.config import CONFIG
 from eureca_building._auxiliary_function_for_monthly_calc import get_monthly_value_from_annual_vector
 
-# %% ---------------------------------------------------------------------------------------------------
-# Weather class
+def _resample_epw_weather(hourly_weather, time_steps):
+    """Interpolate continuous fields and backfill the other EPW columns."""
+    interval = str(60 / float(time_steps)) + "min"
+    continuous_columns = ["temp_air", "temp_dew", "relative_humidity", "wind_speed"]
+    continuous_values = hourly_weather[continuous_columns].resample(interval).interpolate(
+        method="linear"
+    )
+
+    # Interpolate wind direction as a vector to handle wraparound at north.
+    direction_radians = np.deg2rad(hourly_weather["wind_direction"])
+    direction_cosine = np.cos(direction_radians)
+    direction_sine = np.sin(direction_radians)
+    interpolated_cosine = direction_cosine.resample(interval).interpolate(method="linear")
+    interpolated_sine = direction_sine.resample(interval).interpolate(method="linear")
+    wind_direction = (
+        np.rad2deg(np.arctan2(interpolated_sine, interpolated_cosine)) + 360
+    ) % 360
+    wind_direction.name = "wind_direction"
+
+    remaining_columns = hourly_weather.columns.difference(
+        continuous_columns + ["wind_direction"]
+    )
+    backfilled_values = hourly_weather[remaining_columns].resample(interval).bfill()
+    return pd.concat([continuous_values, wind_direction, backfilled_values], axis=1)
+
+
 class WeatherFile():
-    '''This class is a container for all weather data.
-    It processes the epw file to extract arrays of temperature, wind, humidity etc......
-    '''
+    """Weather series, site information, and statistics from an EPW file."""
 
     def __init__(self,
                  epw: str,
@@ -36,17 +57,17 @@ class WeatherFile():
                  urban_shading_tol=[80., 100., 80.],
                  replacing_data = None 
                  ):
-        '''Initialize weather obj. It processes the epw file to extract arrays of temperature, wind, humidity etc......
+        '''Load EPW weather data at the requested simulation time step.
 
         Parameters
         ----------
-        epw_name : str
-            path of the epw file.
+        epw : str
+            Path to the EPW file.
         year : int, default None
             the year of simulation. it is used only to create a pd.DataFrame.
         time_steps : int, default 1
             number of time steps in a hour.
-        irradiances_calculation : bool, default False
+        irradiances_calculation : bool, default True
             Whether to do or not the irradiances calculation
         azimuth_subdivisions : int, default 8
             number of the different direction (azimuth) solar radiation will be calculated
@@ -91,24 +112,7 @@ class WeatherFile():
                                              tz=self._epw_general_data['TZ'])  # Creating a location variable
                
         if time_steps > 1:
-            m = str(60 / float(time_steps)) + 'min'
-            df = epw[0]
-            # 1. Linearly interpolate continuous variables
-            interp_cols = ['temp_air', 'temp_dew', 'relative_humidity', 'wind_speed']
-            df_interp = df[interp_cols].resample(m).interpolate(method='linear')
-            # 2. Handle wind direction using sine-cosine interpolation
-            wd_rad = np.deg2rad(df['wind_direction'])
-            df_wind_u = np.cos(wd_rad)
-            df_wind_v = np.sin(wd_rad)
-            df_u = df_wind_u.resample(m).interpolate(method='linear')
-            df_v = df_wind_v.resample(m).interpolate(method='linear')
-            wind_direction_interp = (np.rad2deg(np.arctan2(df_v, df_u)) + 360) % 360
-            wind_direction_interp.name = 'wind_direction'
-            # 3. Backfill all other remaining columns
-            other_cols = df.columns.difference(interp_cols + ['wind_direction'])
-            df_fill = df[other_cols].resample(m).bfill()
-            # 4. Combine everything
-            self._epw_hourly_data = pd.concat([df_interp, wind_direction_interp, df_fill], axis=1)
+            self._epw_hourly_data = _resample_epw_weather(epw[0], time_steps)
 
         # Weather Data and Average temperature difference between Text and Tsky
         self.hourly_data = {}

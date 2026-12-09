@@ -24,6 +24,7 @@ from eureca_building.building import Building
 from eureca_building.surface import Surface, SurfaceInternalMass
 from eureca_building._geometry_auxiliary_functions import normal_versor_2
 from eureca_building.air_handling_unit import AirHandlingUnit
+from eureca_ubem._district_summary import district_summary
 from eureca_ubem.end_uses import load_schedules
 from eureca_ubem.envelope_types import load_envelopes
 from eureca_ubem.systems_templates import load_system_templates
@@ -136,44 +137,17 @@ class City():
         -------
         None
         """
-        # Case of cityJSON file availability:
         self.n_Floors = 0
-        # Function to fix invalid geometries
-        def fix_geometry(geom):
-            """
-            Fixes invalid geometry using `make_valid` from shapely.
-
-            Parameters
-            ----------
-            geom : shapely.geometry
-            A geometry object that may be invalid.
-
-            Returns
-            -------
-            shapely.geometry or None
-            Valid geometry if successful, None otherwise.
-            """
-            if geom.is_valid:
-                return geom
-            else:
-                try:
-                    # Try to fix invalid geometry
-                    fixed_geom = make_valid(geom)
-                    return fixed_geom
-                except:
-                    return None
-
         try:
             with open(json_path, 'r') as f:
                 self.cityjson = cityjson.CityJSON(file=f)
-                #fix geometries
-                self.cityjson['geometry'] = self.cityjson['geometry'].apply(fix_geometry)
-                self.cityjson = self.cityjson[~self.cityjson['geometry'].isna()]
         except FileNotFoundError:
             raise FileNotFoundError(f'ERROR Cityjson object not found: {json_path}. Give a proper path')
 
         if not(isinstance(self.cityjson.j['vertices'], list)):
             raise ValueError('json file vertices are not a list')
+        # Decode the indexed vertices into world coordinates before building surfaces.
+        self.cityjson.decompress()
 
         self.output_geojson = {}
         self.output_geojson["type"] = "FeatureCollection"
@@ -293,6 +267,10 @@ class City():
             self.buildings_info[bd_key]['Name'] = bd_key
             self.buildings_objects[bd_key] = Building(name=f"Bd {name}", thermal_zones_list=[thermal_zone], model=self.building_model)
             geojson_feature = self.buildings_objects[bd_key].get_geojson_feature_parser()
+            # GeoJSON requires closed rings, while the surface stores each vertex once.
+            for polygon in geojson_feature["geometry"]["coordinates"]:
+                for ring in polygon:
+                    ring.append(ring[0])
             geojson_feature["properties"]["Name"] = name
             geojson_feature["properties"]["id"] = name
             geojson_feature["properties"]["new_id"] = name
@@ -771,128 +749,17 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
             counter += 1
 
     def make_district_summary(self, district_hourly_results, CONFIG, out_path):
-    
-
+        """Write the district energy and emissions summary to CSV."""
         total_area_m2 = 0.0
-        for b in self.buildings_objects.values():
-            for tz in b._thermal_zones_list:
-                total_area_m2 += tz._net_floor_area
+        for building in self.buildings_objects.values():
+            for zone in building._thermal_zones_list:
+                total_area_m2 += zone._net_floor_area
 
-        gas_Sm3 = district_hourly_results["Gas consumption [Sm3]"].sum()
-        elec_MWh = district_hourly_results["Electric Load [MW]"].sum() / CONFIG.ts_per_hour
-        oil_L = district_hourly_results["Oil consumption [L]"].sum()
-        wood_kg = district_hourly_results["Wood consumption [kg]"].sum()
-    
-        pe_tot_MWh = district_hourly_results["Total Primary Energy [MW]"].sum() / CONFIG.ts_per_hour
-        pe_nren_MWh = district_hourly_results["Non-Renewable Primary Energy [MW]"].sum() / CONFIG.ts_per_hour
-    
-        pe_ren_MWh = pe_tot_MWh-pe_nren_MWh
-    
-
-        fuels = ["Gas", "Grid", "Coal", "Oil", "Wood", "Solar"]
-    
-        co2_scope1 = sum(
-            district_hourly_results[f"{f} CO2 Emission Scope 1 [ton CO2]"].sum()
-            for f in fuels
+        summary = district_summary(
+            district_hourly_results, CONFIG.ts_per_hour, total_area_m2
         )
-    
-        co2_scope2 = sum(
-            district_hourly_results[f"{f} CO2 Emission Scope 2 [ton CO2]"].sum()
-            for f in fuels
-        )
-    
-        co2_scope3 = sum(
-            district_hourly_results[f"{f} CO2 Emission Scope 3 [ton CO2]"].sum()
-            for f in fuels
-        )
-    
-        co2_scope23 = co2_scope2 + co2_scope3
-        co2_tot_ton = co2_scope1 + co2_scope23
+        summary.to_csv(out_path, sep=";", header=False, index=False, decimal=",")
 
-        pe_values = [pe_tot_MWh, pe_nren_MWh, pe_ren_MWh]
-        pe_div = 1000.0 if max(pe_values) >= 10000 else 1.0
-        pe_unit = "GWh" if pe_div == 1000.0 else "MWh"
-    
-        pe_tot_scaled = pe_tot_MWh / pe_div
-        pe_nren_scaled = pe_nren_MWh / pe_div
-        pe_ren_scaled = pe_ren_MWh / pe_div
-
-        co2_values = [co2_scope1, co2_scope23, co2_tot_ton]
-        co2_div = 1000.0 if max(co2_values) >= 10000 else 1.0
-        co2_unit = "kton CO2" if co2_div == 1000.0 else "ton CO2"
-    
-        co2_s1_scaled = co2_scope1 / co2_div
-        co2_s23_scaled = co2_scope23 / co2_div
-        co2_tot_scaled = co2_tot_ton / co2_div
-    
-
-        if total_area_m2 > 0:
-            pe_tot_spec = (pe_tot_MWh * 1000) / total_area_m2
-            pe_nren_spec = (pe_nren_MWh * 1000) / total_area_m2
-            pe_ren_spec = (pe_ren_MWh * 1000) / total_area_m2
-    
-            co2_s1_spec = (co2_scope1 * 1000) / total_area_m2
-            co2_s23_spec = (co2_scope23 * 1000) / total_area_m2
-            co2_tot_spec = (co2_tot_ton * 1000) / total_area_m2
-        else:
-            pe_tot_spec = pe_nren_spec = pe_ren_spec = 0.0
-            co2_s1_spec = co2_s23_spec = co2_tot_spec = 0.0
-
-        rows = []
-    
-        rows.append(["Gas consumption", gas_Sm3, "Sm3", "", ""])
-        rows.append(["Electric consumption", elec_MWh, "MWh", "", ""])
-        rows.append(["Oil consumption", oil_L, "L", "", ""])
-        rows.append(["Wood consumption", wood_kg, "kg", "", ""])
-    
-        rows.append(["Primary Energy", pe_tot_scaled, pe_unit, pe_tot_spec, "kWh/m2"])
-        rows.append(["Non Renewable Primary Energy", pe_nren_scaled, pe_unit, pe_nren_spec, "kWh/m2"])
-        rows.append(["Renewable Primary Energy", pe_ren_scaled, pe_unit, pe_ren_spec, "kWh/m2"])
-    
-        rows.append(["Direct CO2 Emission Scope 1", co2_s1_scaled, co2_unit, co2_s1_spec, "kg/m2"])
-        rows.append(["Indirect CO2 Emission Scope 2+3", co2_s23_scaled, co2_unit, co2_s23_spec, "kg/m2"])
-        rows.append(["Total CO2 Emission", co2_tot_scaled, co2_unit, co2_tot_spec, "kg/m2"])
-    
-
-        rows.append([])
-        rows.append([
-            "",
-            "Renewable Primary Energy [MWh]",
-            "Non Renewable Primary Energy [MWh]",
-            "CO2 Scope 1 [ton CO2]",
-            "CO2 Scope 2 [ton CO2]",
-            "CO2 Scope 3 [ton CO2]"
-        ])
-        
-        fuels = ["Gas", "Grid", "Coal", "Oil", "Wood", "Solar"]
-        
-        for f in fuels:
-            if f == "Grid": 
-                f="Grid Electricity"
-            pe_ren_f = district_hourly_results[f"{f} Primary Renewable Energy [MW]"].sum() / CONFIG.ts_per_hour
-            pe_nren_f = district_hourly_results[f"{f} Primary Non-Renewable Energy [MW]"].sum() / CONFIG.ts_per_hour
-            if f== "Grid Electricity" : 
-                f = "Grid"
-            co2_s1_f = district_hourly_results[f"{f} CO2 Emission Scope 1 [ton CO2]"].sum()
-            co2_s2_f = district_hourly_results[f"{f} CO2 Emission Scope 2 [ton CO2]"].sum()
-            co2_s3_f = district_hourly_results[f"{f} CO2 Emission Scope 3 [ton CO2]"].sum()
-
-        
-            rows.append([
-                f,
-                pe_ren_f,
-                pe_nren_f,
-                co2_s1_f,
-                co2_s2_f,
-                co2_s3_f,
-            ])
-
-        summary_df = pd.DataFrame(rows)
-        summary_df.to_csv(out_path, sep=";", header=False, index=False, decimal=",")
-
-
-
-        
     def simulate(self,
                  print_single_building_results = CONFIG.print_single_building_results,
                  output_type = CONFIG.output_file_format):

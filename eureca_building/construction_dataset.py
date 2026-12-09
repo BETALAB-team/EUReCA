@@ -18,8 +18,7 @@ from eureca_building.exceptions import WrongConstructionType, WrongMaterialType
 
 
 class ConstructionDataset:
-    """This class is a class to include the list of materials,
-    construction and windows that are used in the project
+    """Materials, constructions, and windows used in a project.
 
     Attributes
     ----------
@@ -42,36 +41,26 @@ class ConstructionDataset:
 
     @classmethod
     def read_excel(cls, file):
-        """Read the Materials, Windows and Constrcutions from a spreadsheet.
-        See and example at https://github.com/BETALAB-team/EUReCA/tree/main/eureca_building/example_scripts under materials_and_constructions.xlsx
+        """Read materials, windows, and constructions from an Excel workbook.
 
         Parameters
         ----------
         file : str
-            path to the file.xls
+            Path to a workbook containing Materials, Windows, and Constructions sheets.
 
         Returns
         -------
         eureca_building.construction_dataset.ConstructionDataset
-            the object with the three dictionaries including all Materials Windows and Constructions from the spreadsheet
-        Notes
-        -----
-        The Excel file must contain the following sheets:
-            - "Materials"
-            - "Windows"
-            - "Constructions"
-            
-        Each sheet must follow the naming and units expected by the parser.
-
+            Dataset with entries keyed by the first column of each sheet.
         """
         dataset = cls()
 
         data = pd.read_excel(file, sheet_name=None, index_col=0)
 
-        # Windows
-        for win_idx in data["Windows"].index:
-            win = data["Windows"].loc[win_idx]
-            dataset.windows_dict[win_idx] = SimpleWindow(
+        windows = data["Windows"]
+        for window_id in windows.index:
+            win = windows.loc[window_id]
+            dataset.windows_dict[window_id] = SimpleWindow(
                 name=win["name"],
                 u_value=win["U [W/(m²K)]"],
                 solar_heat_gain_coef=win["Solar_Heat_Gain_Coef [-]"],
@@ -80,11 +69,11 @@ class ConstructionDataset:
                 shading_coef_int=win["shading_coef_int [-]"],
                 shading_coef_ext=win["shading_coef_ext [-]"],
             )
-        # Materials
-        for mat_idx in data["Materials"].index:
-            mat = data["Materials"].loc[mat_idx]
+        materials = data["Materials"]
+        for material_id in materials.index:
+            mat = materials.loc[material_id]
             if mat["Material_type"] == "Opaque":
-                dataset.materials_dict[mat_idx] = Material(
+                dataset.materials_dict[material_id] = Material(
                     name=mat["name"],
                     thick=mat["Thickness [m]"],
                     cond=mat["Conductivity [W/(m K)]"],
@@ -92,7 +81,7 @@ class ConstructionDataset:
                     dens=mat["Density [kg/m³]"],
                 )
             elif mat["Material_type"] == "AirGapMaterial":
-                dataset.materials_dict[mat_idx] = AirGapMaterial(
+                dataset.materials_dict[material_id] = AirGapMaterial(
                     name=mat["name"],
                     thermal_resistance=mat["Thermal_resistance [(m2 K)/W]"],
                 )
@@ -100,31 +89,29 @@ class ConstructionDataset:
                 raise WrongMaterialType(
                     f"Material {mat['name']}, invalid material type"
                 )
-        # Constructions
-        for cons_idx in data["Constructions"].index:
-            cons = data["Constructions"].loc[cons_idx]
-            target_columns = [f'material_{i}_id' for i in range(1, 11)]
-            list_of_materials = [
-                dataset.materials_dict[x]
-                for col in target_columns
-                if col in cons and str(cons[col]) != "nan"
-                for x in [cons[col]]]
-            
-            if (
-                    isinstance((cons["U-value [W/(m2 K)]"]), (int, float)) and
-                    (cons["Weight class"] in ["Very heavy", "Heavy", "Medium", "Light", "Very light"])
-            ):
-                dataset.constructions_dict[cons_idx] = Construction.from_U_value(
-                                                            cons["name"],
-                                                            u_value = float(cons["U-value [W/(m2 K)]"]),
-                                                            weight_class =  cons["Weight class"],
-                                                            construction_type = cons["type"])
+        constructions = data["Constructions"]
+        material_columns = [f"material_{layer}_id" for layer in range(1, 11)]
+        weight_classes = ("Very heavy", "Heavy", "Medium", "Light", "Very light")
+        for construction_id in constructions.index:
+            row = constructions.loc[construction_id]
+            layers = [
+                dataset.materials_dict[row[column]]
+                for column in material_columns
+                if column in row and str(row[column]) != "nan"
+            ]
 
-            elif(len(list_of_materials)>0):
-
-                dataset.constructions_dict[cons_idx] = Construction(
-                    cons["name"],
-                    materials_list=list_of_materials,
-                    construction_type=cons["type"],
+            u_value = row["U-value [W/(m2 K)]"]
+            if isinstance(u_value, (int, float)) and row["Weight class"] in weight_classes:
+                dataset.constructions_dict[construction_id] = Construction.from_U_value(
+                    row["name"],
+                    u_value=float(u_value),
+                    weight_class=row["Weight class"],
+                    construction_type=row["type"],
+                )
+            elif layers:
+                dataset.constructions_dict[construction_id] = Construction(
+                    row["name"],
+                    materials_list=layers,
+                    construction_type=row["type"],
                 )
         return dataset

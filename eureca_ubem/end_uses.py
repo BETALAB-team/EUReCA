@@ -1,13 +1,10 @@
-"""This module includes a container class for schedule end-uses
-"""
+"""Load schedules and internal gains for building end-use archetypes."""
 
 __author__ = "Enrico Prataviera"
 __credits__ = ["Enrico Prataviera"]
 __license__ = "MIT"
 __version__ = "0.1"
 __maintainer__ = "Enrico Prataviera"
-
-'''IMPORTING MODULES'''
 
 import os
 import logging
@@ -22,46 +19,46 @@ from eureca_building.setpoints import SetpointDualBand
 from eureca_building.ventilation import Infiltration, MechanicalVentilation
 from eureca_building.domestic_hot_water import DomesticHotWater
 
-#%% ---------------------------------------------------------------------------------------------------
-#%% Useful functions to create the schedule EndUses
-
 def load_schedules(path):
-    '''Schedule type loading in case you use daily schedules
-    This function takes the path to the spreadsheet consisting of the schedules and loads; it
-    Works for the daily schedule (see file ScheduleSemp.xlsx in eureca_ubem/Input/)
-    
+    """Load daily profiles from the archetype sheets of a schedule workbook.
+
     Parameters
     ----------
     path : str
-        Path to the spreadsheet to read file_schedule.xlsx
+        Workbook path. The GeneralData sheet provides archetype settings
+        and the shared list of holiday day indices.
 
     Returns
     -------
     dict
-        dictionary with EndUse_key/ eureca_ubem.end_uses.EndUse objects
-    '''
-    
-    # Check input data type  
+        EndUse objects keyed by archetype sheet name.
+    """
+    sheets = pd.read_excel(path, sheet_name=None, header=[0], index_col=[0], skiprows=0)
+    settings_sheet = sheets["GeneralData"]
+    general_data = settings_sheet[
+        [
+            "System Convective Fraction",
+            "AHU humidity control",
+            "AHU sensible heat recovery",
+            "AHU latent heat recovery",
+            "Outdoor Air Ratio",
+            "DomesticHotWater calculation",
+            "Appliances calculation",
+        ]
+    ]
+    holiday_list = settings_sheet["Holidays from 0 to 364"].iloc[0]
+    holidays = [int(day) for day in holiday_list.split(",")]
 
-    # read archetype names from the excel sheet
-    end_uses_sheet_dict = pd.read_excel(path,sheet_name=None,header=[0],index_col=[0], skiprows = 0)
-    general_data = end_uses_sheet_dict["GeneralData"][['System Convective Fraction', 'AHU humidity control',
-                                   'AHU sensible heat recovery', 'AHU latent heat recovery',
-                                   'Outdoor Air Ratio','DomesticHotWater calculation','Appliances calculation']]
+    end_uses = {}
+    for archetype_name, archetype_sheet in sheets.items():
+        if archetype_name == "GeneralData":
+            continue
+        daily_profiles = archetype_sheet.drop(archetype_sheet.index[0])
+        end_uses[archetype_name] = EndUse.load_daily_sched(
+            archetype_name, daily_profiles, general_data, holidays
+        )
+    return end_uses
 
-    holidays = [int(i) for i in list(end_uses_sheet_dict["GeneralData"]["Holidays from 0 to 364"].iloc[0].split(','))]
-
-    end_uses_dict = {}
-
-    for k_use, use_df in end_uses_sheet_dict.items():
-        if k_use != "GeneralData":
-            use_df = use_df.drop(use_df.index[0])
-            end_uses_dict[k_use] = EndUse.load_daily_sched(k_use,use_df,general_data,holidays)
-
-    return end_uses_dict
-
-#%%--------------------------------------------------------------------------------------------------- 
-#%% EndUse class
 
 class EndUse:
     """This class builds up the loads and schedules for different type of buildings
@@ -635,39 +632,28 @@ class EndUse:
 
     @staticmethod
     def rescale_df(ts, sched_df):
-        '''Static method to rescale the schedule dataframe from the hour to the simulation time step
-        
+        """Forward-fill hourly schedule values at the simulation time step.
+
         Parameters
         ----------
         ts : int
-            Number of time steps per hour
+            Number of time steps per hour.
         sched_df : pandas.DataFrame
-            DataFrame to rescale
-                
+            Hourly schedule values in row order.
+
         Returns
         -------
         pandas.DataFrame
-            The rescaled df
-        '''   
-        
-        # Check input data type
-        
+            Resampled values on a timeline starting on January 1, 2020.
+        """
         if not isinstance(ts, int):
-            raise TypeError(f'ERROR input ts is not an integer: ts {ts}')         
-    
-        # Rescale 
-        
-        m = str(60/ts) + 'min'
-        sched_df = pd.concat([sched_df,sched_df.iloc[-1]])
-        time = pd.date_range('2020-01-01', periods=len(sched_df.index), freq='1h')
-        sched_df.set_index(time, inplace=True)
-        sched_df = sched_df.resample(m).ffill()                               # Steps interpolation Resampling
-        return sched_df
-        #Boundary = Boundary_0.resample(str(ts)+'S').interpolate(method='linear')        # Linear interpolation Resampling
-        # There are several upsample methods: pad(), bfill(), mean(), interpolate(), apply custum function...
-        # For info look:
-        #   https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.DataFrame.resample.html
-        #   https://machinelearningmastery.com/resample-interpolate-time-series-data-python/
+            raise TypeError(f'ERROR input ts is not an integer: ts {ts}')
+
+        interval = str(60 / ts) + "min"
+        hourly_values = pd.concat([sched_df, sched_df.iloc[-1]])
+        hourly_index = pd.date_range("2020-01-01", periods=len(hourly_values.index), freq="1h")
+        hourly_values.set_index(hourly_index, inplace=True)
+        return hourly_values.resample(interval).ffill()
         
     # def create_np(self):
     #

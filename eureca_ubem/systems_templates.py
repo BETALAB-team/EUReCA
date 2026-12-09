@@ -1,13 +1,10 @@
-"""This module includes a container class for schedule end-uses
-"""
+"""Load parametric heating and cooling system templates from Excel."""
 
 __author__ = "Enrico Prataviera"
 __credits__ = ["Enrico Prataviera"]
 __license__ = "MIT"
 __version__ = "0.1"
 __maintainer__ = "Enrico Prataviera"
-
-'''IMPORTING MODULES'''
 
 import os
 import logging
@@ -16,54 +13,53 @@ import pandas as pd
 import numpy as np
 
 from eureca_building.config import CONFIG
-from eureca_building.systems import hvac_heating_systems_classes, hvac_cooling_systems_classes, HeatingFromParams, CoolingFromParams
-
-
-# %% ---------------------------------------------------------------------------------------------------
-# %% Useful functions to create the schedule EndUses
+from eureca_building.systems import (
+    CoolingFromParams,
+    HeatingFromParams,
+    hvac_cooling_systems_classes,
+    hvac_heating_systems_classes,
+)
 
 def load_system_templates(path):
-    """
-    Loads heating and cooling system templates from an Excel file.
-    
+    """Read system templates and register their names as HVAC system types.
+
     Parameters
     ----------
     path : str
         Path to the spreadsheet containing heating and cooling system definitions.
-        
+
     Returns
     -------
     dict
         Dictionary with two keys: 'heating_systems_templates' and 'cooling_systems_templates',
         each mapping template names to parameter dictionaries.
-        
+
     Notes
     -----
     Populates `hvac_heating_systems_classes` and `hvac_cooling_systems_classes`
     with template keys mapped to parametric constructors.
     """
-    # Check input data type
+    sheets = pd.read_excel(path, sheet_name=None, header=[0], index_col=[0], skiprows=0)
+    heating_templates = _templates_by_name(sheets["HeatingSystems"])
+    cooling_templates = _templates_by_name(sheets["CoolingSystems"])
 
-    # read systems templates from excel
-    dfs = pd.read_excel(path, sheet_name=None, header=[0], index_col=[0], skiprows=0)
+    for template_name in heating_templates:
+        hvac_heating_systems_classes[template_name] = HeatingFromParams
+    for template_name in cooling_templates:
+        hvac_cooling_systems_classes[template_name] = CoolingFromParams
 
-    info_templates = {}
+    return {
+        "heating_systems_templates": heating_templates,
+        "cooling_systems_templates": cooling_templates,
+    }
 
-    df = dfs["HeatingSystems"]
-    df["name"] = df.index
-    info_templates["heating_systems_templates"] = df.to_dict(orient = "index")
-    df = dfs["CoolingSystems"]
-    df["name"] = df.index
-    info_templates["cooling_systems_templates"] = df.to_dict(orient = "index")
 
-    # This adds the templates to the dict of heating/cooling systems classes
-    for hs_k in info_templates["heating_systems_templates"].keys():
-        hvac_heating_systems_classes[hs_k] = HeatingFromParams
-    for cs_k in info_templates["cooling_systems_templates"].keys():
-        hvac_cooling_systems_classes[cs_k] = CoolingFromParams
+def _templates_by_name(sheet):
+    """Use the first column as both the lookup key and the template name."""
+    sheet["name"] = sheet.index
+    return sheet.to_dict(orient="index")
 
-    return info_templates
 
 if __name__ == "__main__":
-    path = os.path.join(".","Input","systems.xlsx")
+    path = os.path.join(".", "Input", "systems.xlsx")
     final_info = load_system_templates(path)

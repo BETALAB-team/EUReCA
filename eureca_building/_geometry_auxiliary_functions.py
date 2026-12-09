@@ -19,51 +19,46 @@ import numpy as np
 
 
 def normal_versor(a, b, c):
-    """This function starting from three points defines the normal vector of the plane
-    
+    """Return the unit normal of the plane through three points.
+
     Parameters
     ----------
-    a : list
-        list with three floats with the coordinates of the first point
-    b : list
-        list with three floats with the coordinates of the second point
-    c : list
-        list with three floats with the coordinates of the third point
- 
+    a, b, c : list or tuple
+        Three vertices in winding order, with three coordinates each.
+
     Returns
     -------
     tuple
-        the three components of the normal vector (anticlockwise)
+        Three components of the unit normal.
 
     Raises
     ------
     TypeError
-        if input not Lists
+        If a vertex has the wrong type or number of coordinates.
     ValueError
-        if number not floats
+        If a coordinate cannot be converted to float.
     """
 
-    # Check input data type
-
-    for ipt in (a, b, c):
-        if not isinstance(ipt, list) and not isinstance(ipt, tuple):
+    for point in (a, b, c):
+        if not isinstance(point, (list, tuple)):
             raise TypeError(
-                f"ERROR normal_versor function, an input is not a list: input {ipt}"
+                f"ERROR normal_versor function, an input is not a list: input {point}"
             )
-        if len(ipt) != 3:
+        if len(point) != 3:
             raise TypeError(
-                f"ERROR normal_versor function, a vertex is not a list of 3 components: input {ipt}"
+                f"ERROR normal_versor function, a vertex is not a list of 3 components: input {point}"
             )
         try:
-            ipt = list(ipt)
-            ipt[0] = float(ipt[0])
-            ipt[1] = float(ipt[1])
-            ipt[2] = float(ipt[2])
+            point = list(point)
+            point[0] = float(point[0])
+            point[1] = float(point[1])
+            point[2] = float(point[2])
         except ValueError:
             raise ValueError(
-                f"ERROR normal_versor function, a coordinate is not a float: input {ipt}"
+                f"ERROR normal_versor function, a coordinate is not a float: input {point}"
             )
-    # unit normal vector of plane defined by points a, b, and c
+
+    # Each determinant gives one component of the plane normal.
     x = np.linalg.det([[1, a[1], a[2]], [1, b[1], b[2]], [1, c[1], c[2]]])
     y = np.linalg.det([[a[0], 1, a[2]], [b[0], 1, b[2]], [c[0], 1, c[2]]])
     z = np.linalg.det([[a[0], a[1], 1], [b[0], b[1], 1], [c[0], c[1], 1]])
@@ -71,314 +66,263 @@ def normal_versor(a, b, c):
     return (x / magnitude, y / magnitude, z / magnitude)
 
 
-# %%
-
-
 def normal_versor_2(vert_list):
-    """Alternative: This function starting from three points defines the normal vector of the plane
-    
+    """Return the unit normal from the polygon's oriented edges.
+
     Parameters
     ----------
     vert_list : tuple
-        list with n lists of three floats (n vertices)
- 
+        Vertex tuples with three coordinates each.
+
     Returns
     -------
-    numpy.array
-        coordinates of the centroid (3 components)
+    numpy.ndarray
+        Three components of the unit normal.
 
     Raises
     ------
     TypeError
-        if input not tuples, and not long 3 components
+        If the polygon or a vertex is not a tuple, or a vertex has the
+        wrong number of coordinates.
     ValueError
-        if number not floats
+        If a coordinate cannot be converted to float.
     """
-
-    # Check input data type
 
     if not isinstance(vert_list, tuple):
         raise TypeError(
             f"ERROR normal_versor_2 function, the input is not a tuple: input {vert_list}"
         )
-    # if len(vert_list) > 3:
-    # wrn(f"normalAlternative function, there vertlist should be 3 components long: vertList {vertList}")
-
-    for vtx in vert_list:
-        if not isinstance(vtx, tuple):
+    for vertex in vert_list:
+        if not isinstance(vertex, tuple):
             raise TypeError(
-                f"ERROR normalAlternative function, an input is not a tuple: input {vtx}"
+                f"ERROR normalAlternative function, an input is not a tuple: input {vertex}"
             )
-        if len(vtx) != 3:
+        if len(vertex) != 3:
             raise TypeError(
-                f"ERROR normalAlternative function, a vertex is not a tuple of 3 components: input {vtx}"
+                f"ERROR normalAlternative function, a vertex is not a tuple of 3 components: input {vertex}"
             )
         try:
-            float(vtx[0])
-            float(vtx[1])
-            float(vtx[2])
+            float(vertex[0])
+            float(vertex[1])
+            float(vertex[2])
         except ValueError:
             raise ValueError(
-                f"ERROR normalAlternative function, a coordinate is not a float: input {vtx}"
+                f"ERROR normalAlternative function, a coordinate is not a float: input {vertex}"
             )
-    c = centroid(vert_list)
-    crossProd = np.array([0.0, 0, 0])
-    for i in range(len(vert_list)):
-        a = np.array(vert_list[i - 1]) - c
-        b = np.array(vert_list[i]) - c
-        crossProd += np.cross(a, b)
-    return crossProd / np.linalg.norm(crossProd)
 
-
-
+    polygon_centroid = centroid(vert_list)
+    normal_sum = np.array([0.0, 0, 0])
+    for index in range(len(vert_list)):
+        previous_offset = np.array(vert_list[index - 1]) - polygon_centroid
+        current_offset = np.array(vert_list[index]) - polygon_centroid
+        normal_sum += np.cross(previous_offset, current_offset)
+    return normal_sum / np.linalg.norm(normal_sum)
 
 
 def polygon_area(poly):
-    """From a list of points calculates the area of the polygon
+    """Return the area of a polygon in square metres.
 
     Parameters
     ----------
-    poly: list
-        list of list of floats (polygon) with three floats with the coordinates of the first point
+    poly : tuple
+        Ordered vertices with three coordinates each.
 
     Returns
     -------
     float
-        Area [m2]
+        Area in square metres.
 
     Raises
     ------
     TypeError
-        if input not tuples, and not long 3 components
+        If the polygon is not a tuple or a vertex has the wrong type or
+        number of coordinates.
     ValueError
-        if number not floats
+        If a coordinate cannot be converted to float.
     """
-
-    # Check input data type
 
     if not isinstance(poly, tuple):
         raise TypeError(
             f"ERROR polygon_area function, the input is not a list: input {poly}"
         )
-    for vtx in poly:
-        if not isinstance(vtx, list) and not isinstance(vtx, tuple):
+    for vertex in poly:
+        if not isinstance(vertex, (list, tuple)):
             raise TypeError(
-                f"ERROR polygon_area function, an input is not a list: input {vtx}"
+                f"ERROR polygon_area function, an input is not a list: input {vertex}"
             )
-        if len(vtx) != 3:
+        if len(vertex) != 3:
             raise TypeError(
-                f"ERROR polygon_area function, a vertex is not a list of 3 components: input {vtx}"
+                f"ERROR polygon_area function, a vertex is not a list of 3 components: input {vertex}"
             )
         try:
-            vtx = list(vtx)
-            vtx[0] = float(vtx[0])
-            vtx[1] = float(vtx[1])
-            vtx[2] = float(vtx[2])
+            vertex = list(vertex)
+            vertex[0] = float(vertex[0])
+            vertex[1] = float(vertex[1])
+            vertex[2] = float(vertex[2])
         except ValueError:
             raise ValueError(
-                f"ERROR unit_normal function, a coordinate is not a float: input {vtx}"
+                f"ERROR unit_normal function, a coordinate is not a float: input {vertex}"
             )
-    # area of polygon poly
 
-    if len(poly) < 3:  # Not a plane - no area
+    if len(poly) < 3:
         logging.error("WARNING number of vertices lower than 3, the area will be zero")
         return 0
-    total = [0, 0, 0]
-    N = len(poly)
-    for i in range(N):
-        vi1 = poly[i]
-        vi2 = poly[(i + 1) % N]
-        prod = np.cross(vi1, vi2)
-        total[0] += prod[0]
-        total[1] += prod[1]
-        total[2] += prod[2]
-    result = np.dot(total, normal_versor_2((poly[0], poly[1], poly[2])))
-    return float(abs(result / 2))
+    cross_product_sum = [0, 0, 0]
+    vertex_count = len(poly)
+    for index in range(vertex_count):
+        vertex = poly[index]
+        next_vertex = poly[(index + 1) % vertex_count]
+        cross_product = np.cross(vertex, next_vertex)
+        cross_product_sum[0] += cross_product[0]
+        cross_product_sum[1] += cross_product[1]
+        cross_product_sum[2] += cross_product[2]
 
-
-# %%
+    plane_normal = normal_versor_2((poly[0], poly[1], poly[2]))
+    signed_double_area = np.dot(cross_product_sum, plane_normal)
+    return float(abs(signed_double_area / 2))
 
 
 def check_complanarity(vert_list_tot, precision=1):
-    """Checks the co-planarity of a list of points
-    
+    """Check plane residuals for consecutive groups of four vertices.
+
     Parameters
     ----------
-    vert_list_tot : list
-        list of list of floats (polygon). list with n lists of three floats (n vertices)
+    vert_list_tot : sequence
+        Ordered vertices with three coordinates each.
     precision : float
-        defines the tolerance of the control [m]
- 
+        Exclusive tolerance for the absolute plane residual.
+
     Returns
     -------
     bool
-        are they in the same plane? True or False
+        Whether every consecutive group passes the tolerance check.
 
     Raises
     ------
     ValueError
-        if precision not float
+        If the tolerance cannot be converted to float.
     """
 
-    # Check input data type
-
-    # if not isinstance(vert_list_tot, list):
-    #     raise TypeError(
-    #         f"ERROR check_complanarity function, the input is not a list: input {vert_list_tot}"
-    #     )
-    # for vtx in vert_list_tot:
-    #     if not isinstance(vtx, list):
-    #         raise TypeError(
-    #             f"ERROR check_complanarity function, an input is not a list: input {vtx}"
-    #         )
-    #     if len(vtx) != 3:
-    #         raise TypeError(
-    #             f"ERROR check_complanarity function, a vertex is not a list of 3 components: input {vtx}"
-    #         )
-    #     try:
-    #         vtx[0] = float(vtx[0])
-    #         vtx[1] = float(vtx[1])
-    #         vtx[2] = float(vtx[2])
-    #     except ValueError:
-    #         raise ValueError(
-    #             f"ERROR check_complanarity function, a coordinate is not a float: input {vtx}"
-    #         )
     try:
         precision = float(precision)
     except ValueError:
         raise ValueError(
             f"ERROR check_complanarity function, precision is not a float: precision {precision}"
         )
-    # Look if they are coplanar
+    are_coplanar = True
+    for index in range(len(vert_list_tot) - 3):
+        points = vert_list_tot[index:index + 4]
+        origin, first, second, candidate = points[0], points[1], points[2], points[3]
+        first_dx = first[0] - origin[0]
+        first_dy = first[1] - origin[1]
+        first_dz = first[2] - origin[2]
+        second_dx = second[0] - origin[0]
+        second_dy = second[1] - origin[1]
+        second_dz = second[2] - origin[2]
 
-    flag = True
-    for i in range(len(vert_list_tot) - 3):
-        vert_list = vert_list_tot[i: (i + 4)]
-        a1 = vert_list[1][0] - vert_list[0][0]
-        b1 = vert_list[1][1] - vert_list[0][1]
-        c1 = vert_list[1][2] - vert_list[0][2]
-        a2 = vert_list[2][0] - vert_list[0][0]
-        b2 = vert_list[2][1] - vert_list[0][1]
-        c2 = vert_list[2][2] - vert_list[0][2]
-        a = b1 * c2 - b2 * c1
-        b = a2 * c1 - a1 * c2
-        c = a1 * b2 - b1 * a2
-        d = -a * vert_list[0][0] - b * vert_list[0][1] - c * vert_list[0][2]
-
-        # equation of plane is: a*x + b*y + c*z = 0
-        # checking if the 4th point satisfies
-        # the above equation
-        if not (
-                np.abs(a * vert_list[3][0] + b * vert_list[3][1] + c * vert_list[3][2] + d)
-                < precision
-        ):
-            flag = False
-    return flag
-
-
-# %%
+        # The first three points define the plane a*x + b*y + c*z + d = 0.
+        a = first_dy * second_dz - second_dy * first_dz
+        b = second_dx * first_dz - first_dx * second_dz
+        c = first_dx * second_dy - first_dy * second_dx
+        d = -a * origin[0] - b * origin[1] - c * origin[2]
+        plane_residual = a * candidate[0] + b * candidate[1] + c * candidate[2] + d
+        if not (np.abs(plane_residual) < precision):
+            are_coplanar = False
+    return are_coplanar
 
 
 def centroid(vert_list):
-    """From a list of points calculates the centroid
-    
+    """Return the arithmetic mean of the vertices.
+
     Parameters
     ----------
-    vert_list : list
-        list with n lists of three floats (n vertices)
- 
+    vert_list : tuple
+        Vertex tuples with three coordinates each.
+
     Returns
     -------
-    numpy.array
-        coordinates of the centroid (3 components)
-    
+    numpy.ndarray
+        Three coordinates of the vertex centroid.
     """
-
-    # Check input data type
 
     if not isinstance(vert_list, tuple):
         raise TypeError(
             f"ERROR centroid function, the input is not a list: input {vert_list}"
         )
-    for vtx in vert_list:
-        if not isinstance(vtx, tuple):
+    for vertex in vert_list:
+        if not isinstance(vertex, tuple):
             raise TypeError(
-                f"ERROR centroid function, an input is not a list: input {vtx}"
+                f"ERROR centroid function, an input is not a list: input {vertex}"
             )
-        if len(vtx) != 3:
+        if len(vertex) != 3:
             raise TypeError(
-                f"ERROR centroid function, a vertex is not a list of 3 components: input {vtx}"
+                f"ERROR centroid function, a vertex is not a list of 3 components: input {vertex}"
             )
         try:
-            float(vtx[0])
-            float(vtx[1])
-            float(vtx[2])
+            float(vertex[0])
+            float(vertex[1])
+            float(vertex[2])
         except ValueError:
             raise ValueError(
-                f"ERROR centroid function, a coordinate is not a float: input {vtx}"
+                f"ERROR centroid function, a coordinate is not a float: input {vertex}"
             )
-    # Centroid calculation
-    c = np.array([0.0, 0, 0], dtype=float)
-    for i in vert_list:
-        c += np.array(i)
-    return c / len(vert_list)
 
-
-# %%
+    coordinate_sum = np.array([0.0, 0, 0], dtype=float)
+    for vertex in vert_list:
+        coordinate_sum += np.array(vertex)
+    return coordinate_sum / len(vert_list)
 
 
 def _project(x, proj_axis):
-    """Internal Function: Project onto either the xy, yz, or xz plane. (We choose the one that avoids degenerate configurations, which is the purpose of proj_axis.)
-    # In this example, we would be projecting onto the xz plane.
+    """Project a vertex onto a coordinate plane by dropping one axis.
+
     https://stackoverflow.com/questions/39003450/transform-3d-polygon-to-2d-perform-clipping-and-transform-back-to-3d
 
 
     Parameters
     ----------
-    x : list
-        list of the three coordinates of a point
+    x : sequence
+        Three coordinates of the original point.
     proj_axis : int
-        0, 1, or 2, is the axis where to project (x, y, z)
+        Index of the omitted coordinate (0 for x, 1 for y, 2 for z).
 
     Returns
     -------
     tuple
-        tuple of three float, projected point
+        Two coordinates of the projected point.
 
     """
-    return tuple(c for i, c in enumerate(x) if i != proj_axis)
-
-
-# %%
+    return tuple(coordinate for axis, coordinate in enumerate(x) if axis != proj_axis)
 
 
 def _project_inv(x, proj_axis, a, v):
-    """Internal Function: Returns the vector w in the walls' plane such that project(w) equals x.
+    """Recover a point in the wall plane from its projected coordinates.
+
     https://stackoverflow.com/questions/39003450/transform-3d-polygon-to-2d-perform-clipping-and-transform-back-to-3d
 
 
     Parameters
     ----------
-    x : list
-        list of the three coordinates of a point
+    x : sequence
+        Two coordinates of the projected point.
     proj_axis : int
-        0, 1, or 2, is the axis where to project (x, y, z)
+        Index of the coordinate to recover (0 for x, 1 for y, 2 for z).
     a : float
-        a number so that v[0] * x + v[1] * y + v[2] * z = a is the equation of the plane containing your walls
-    v : list
-        list of three floats. the normal versor to the surface
+        Constant in the wall plane equation v[0]*x + v[1]*y + v[2]*z = a.
+    v : sequence
+        Three components of the plane normal.
 
     Returns
     -------
     tuple
-        tuple of three float, projected point
+        Three coordinates of the point in the wall plane.
 
     """
-    w = list(x)
-    w[proj_axis:proj_axis] = [0.0]
-    c = a
-    for i in range(3):
-        c -= w[i] * v[i]
-    c /= v[proj_axis]
-    w[proj_axis] = c
-    return tuple(w)
+    point = list(x)
+    point[proj_axis:proj_axis] = [0.0]
+    missing_coordinate = a
+    for axis in range(3):
+        missing_coordinate -= point[axis] * v[axis]
+    missing_coordinate /= v[proj_axis]
+    point[proj_axis] = missing_coordinate
+    return tuple(point)

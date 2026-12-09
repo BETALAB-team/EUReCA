@@ -1,6 +1,4 @@
-"""
-This module includes functions and classes to model internal heat gains
-"""
+"""Model scheduled internal heat gains and electricity use."""
 
 __author__ = "Enrico Prataviera"
 __credits__ = ["Enrico Prataviera"]
@@ -191,30 +189,26 @@ Return value must be a np.array
         )
 
     def get_loads(self, *args, **kwargs) -> list:
-        """Return the convective, radiant, latent, electric load (numpy.array)
-        If the calculation method is specific (W/m2 or px/m2) the area must be passed as kwarg (example area=12.5)
+        """Return the four scheduled load components in zone aggregation order.
 
         Parameters
         ----------
-        area : float
-            Area in m2. pass it as kwarg: load_obj.get_loads(area = 12.5)
+        area : float, optional
+            Zone floor area in square metres, passed as a keyword argument.
+            Required for loads specified per square metre.
 
-        Parameters
-        ----------
+        Returns
+        -------
         tuple
-            [numpy.array, numpy.array, numpy.array, numpy.array]
-            the schedules: convective [W], radiant [W], vapour [kg_vap/s], electric [W]
-
+            Arrays for convective heat [W], radiant heat [W], water vapour
+            [kg/s], and electricity [W], in that order.
         """
-        if "area" not in kwargs.keys():
-            area = None
-        else:
-            area = kwargs['area']
-        conv = self.get_convective_load(area=area)
-        rad = self.get_radiant_load(area=area)
-        lat = self.get_latent_load(area=area)
-        el = self.get_electric_load(area=area)
-        return conv, rad, lat, el
+        area = kwargs.get("area")
+        convective = self.get_convective_load(area=area)
+        radiant = self.get_radiant_load(area=area)
+        latent = self.get_latent_load(area=area)
+        electric = self.get_electric_load(area=area)
+        return convective, radiant, latent, electric
 
 
 class People(InternalLoad):

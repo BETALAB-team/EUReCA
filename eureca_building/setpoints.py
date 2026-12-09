@@ -1,6 +1,4 @@
-"""
-This module includes functions to model setpoint of the thermal zone
-"""
+"""Setpoints for thermal zone temperature and relative humidity."""
 
 __author__ = "Enrico Prataviera"
 __credits__ = ["Enrico Prataviera"]
@@ -21,29 +19,25 @@ from eureca_building.exceptions import (
 )
 
 
-# TODO: implement interface for methods to be implemented
-# https://realpython.com/python-interface/
-
 class Setpoint:
-    """Setpoint class
-    """
+    """A named thermal zone control target."""
 
     def __init__(
-            self,
-            name: str,
-            setpoint_type: str,
-            tag: str = None,
+        self,
+        name: str,
+        setpoint_type: str,
+        tag: str = None,
     ):
-        f"""Parent class for some inherited SetpointObjects
+        """Initialize a setpoint.
 
         Parameters
         ----------
         name : str
-            name
+            Name used to identify the setpoint.
         setpoint_type : str
-            type from: {setpoint_prop.keys()}
+            Control variable, such as temperature or relative humidity.
         tag : str, default None
-            a tag to define the type of internal load
+            Optional label for the setpoint.
         """
         self.name = name
         self.setpoint_type = setpoint_type
@@ -59,49 +53,43 @@ class Setpoint:
             value = str(value)
         except ValueError:
             raise ValueError(f"Setpoint {self.name}, schedule_type is not a str: {value}")
-        if value not in setpoint_prop.keys():
+        if value not in setpoint_prop:
             raise SetpointTypeNotAllowed(
                 f"Setpoint {self.name}, {value} schedule_type not allowed. Chose from: {setpoint_prop.keys()}")
         self._setpoint_type = value
 
-#     def get_convective_load(self, *args, **kwarg) -> np.array:
-#         raise NotImplementedError(
-#             f"""
-# You must override the get_convective_load method for each class inherited from InternalLoad
-# Return value must be a np.array
-# """
-#         )
-
-
 class SetpointDualBand(Setpoint):
-    def __init__(self,
-                 name: str,
-                 setpoint_type: str,
-                 schedule_lower: Schedule,
-                 schedule_upper: Schedule,
-                 tag: str = None, ):
-        f"""Inherited from the Setpoint class. Takes two schedules (a lower and upper boundary), to create a dual band setpoint
-        Uses properties to check if lower and upper boundaries intersect
-        
+    """A control band defined by lower and upper schedules."""
+
+    def __init__(
+        self,
+        name: str,
+        setpoint_type: str,
+        schedule_lower: Schedule,
+        schedule_upper: Schedule,
+        tag: str = None,
+    ):
+        """Initialize a band with strictly ordered bounds at each time step.
+
         Parameters
         ----------
         name : str
-            name
-        setpoint_type : float
-            type from: {setpoint_prop.keys()}
+            Name used to identify the setpoint.
+        setpoint_type : str
+            Control variable, such as temperature or relative humidity.
         schedule_lower : eureca_building.schedule.Schedule
-            Schedule object to define the lower boundary
+            Lower bound for each time step.
         schedule_upper : eureca_building.schedule.Schedule
-            Schedule object to define the upper boundary
+            Upper bound for each time step.
         tag : str, default None
-            a tag to define the type of internal load
-            
+            Optional label for the setpoint.
         """
         super().__init__(name, setpoint_type, tag)
         self.schedule_lower = schedule_lower
         self.schedule_upper = schedule_upper
-        # Check if setpoints schedules are not intersecting
-        if np.any(np.greater_equal(self.schedule_lower.schedule, self.schedule_upper.schedule)):
+        lower_values = self.schedule_lower.schedule
+        upper_values = self.schedule_upper.schedule
+        if np.any(np.greater_equal(lower_values, upper_values)):
             raise ValueError(f"Setpoint {self.name}, lower schedule higher than upper schedule.")
 
     @property
@@ -112,9 +100,13 @@ class SetpointDualBand(Setpoint):
     def schedule_lower(self, value):
         if not isinstance(value, Schedule):
             raise ValueError(f"Setpoint {self.name}, lower schedule type not Schedule: {type(value)}")
-        if np.any(np.less(value.schedule, setpoint_prop[self.setpoint_type]['limit'][0])):
+        properties = setpoint_prop[self.setpoint_type]
+        lower_limit = properties["limit"][0]
+        if np.any(np.less(value.schedule, lower_limit)):
             logging.warning(
-                f"Setpoint {self.name}, lower schedule goes below {setpoint_prop[self.setpoint_type]['limit'][0]} {setpoint_prop[self.setpoint_type]['unit']}")
+                f"Setpoint {self.name}, lower schedule goes below "
+                f"{lower_limit} {properties['unit']}"
+            )
         self._schedule_lower = value
 
     @property
@@ -125,7 +117,11 @@ class SetpointDualBand(Setpoint):
     def schedule_upper(self, value):
         if not isinstance(value, Schedule):
             raise ValueError(f"Setpoint {self.name}, lower schedule type not Schedule: {type(value)}")
-        if np.any(np.greater(value.schedule, setpoint_prop[self.setpoint_type]['limit'][1])):
+        properties = setpoint_prop[self.setpoint_type]
+        upper_limit = properties["limit"][1]
+        if np.any(np.greater(value.schedule, upper_limit)):
             logging.warning(
-                f"Setpoint {self.name}, lower schedule goes above {setpoint_prop[self.setpoint_type]['limit'][1]} {setpoint_prop[self.setpoint_type]['unit']}")
+                f"Setpoint {self.name}, lower schedule goes above "
+                f"{upper_limit} {properties['unit']}"
+            )
         self._schedule_upper = value

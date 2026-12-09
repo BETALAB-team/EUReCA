@@ -1,6 +1,4 @@
-"""
-This module includes classes and functions to manage the CONFIG varible (the variable with simulation settings)
-"""
+"""Load and store EUReCA simulation settings."""
 
 __author__ = "Enrico Prataviera"
 __credits__ = ["Enrico Prataviera"]
@@ -18,40 +16,18 @@ global DEFAULTCONFIG_FILE
 DEFAULTCONFIG_FILE = os.path.join(".", "eureca_building", "config.json")
 
 def load_config(file: str = None):
-    """Function to load the config file, json file suggested
-
-    Examples
-    ---------
-    "DEFAULT": {},
-    "model": {
-    "name": "example_model"
-    },
-    "simulation settings": {
-    "time steps per hour": "2",
-    "simulation reference year" : "2023",
-    "start date": "01-01 00:00",
-    "final date": "12-31 23:00",
-    "heating season start": "11-15 23:00",
-    "heating season end": "04-15 23:00",
-    "cooling season start": "06-01 23:00",
-    "cooling season end": "09-30 23:00"
-    },
-    "solar radiation settings": {
-    "do solar shading calculation": "False",
-    "height subdivisions": "4",
-    "azimuth subdivisions": "8",
-    "urban shading tolerances": "80.,100.,80."
-    }
+    """Load simulation settings and publish them as the module's CONFIG.
 
     Parameters
     ----------
-    file : str
-        string path to the file to load
+    file : str or dict or None
+        JSON or INI path, or a dictionary with the same sections as the
+        JSON format. None selects DEFAULTCONFIG_FILE.
 
     Returns
     -------
     eureca_building.config.Config
-        Config object from Config class
+        The loaded settings.
 
     """
     global CONFIG
@@ -68,19 +44,20 @@ def load_config(file: str = None):
         if isinstance(file, dict):
             CONFIG = Config.from_json(file)
         else:
-            message = "Config file not found: Trying to load default config"
-            print(message)
-            # CONFIG = Config()
-            # CONFIG.read(DEFAULTCONFIG_FILE)
+            print("Config file not found: Trying to load default config")
             CONFIG = Config.from_json(DEFAULTCONFIG_FILE)
-            message = "Default config loaded"
-            print(message)
+            print("Default config loaded")
 
     globals().update(CONFIG)
     return CONFIG
 
 
-# %% ---------------------------------------------------------------------------------------------------
+def _read_simulation_date(settings, date_key):
+    """Parse a month, day, and time in the configured simulation year."""
+    date_text = settings["simulation reference year"] + " " + settings[date_key]
+    return datetime.strptime(date_text, "%Y %m-%d %H:%M")
+
+
 class Config(configparser.ConfigParser):
     """Inherited from configparser.ConfigParser. This class is a container for config settings.
     """
@@ -226,12 +203,12 @@ class Config(configparser.ConfigParser):
 
     @classmethod
     def from_json(cls, file_path):
-        """Class method to create the object from the config.json file
+        """Create settings from a JSON file or a dictionary of sections.
 
         Parameters
         ----------
-        file_path : str
-            file to load the config from
+        file_path : str, path-like, or dict
+            UTF-8 JSON file or the equivalent nested mapping.
 
         Returns
         -------
@@ -261,14 +238,14 @@ class Config(configparser.ConfigParser):
 
         if not os.path.isdir(config_dict.output_path):
             os.mkdir(config_dict.output_path)
-        # Generic config settings
-        config_dict.ts_per_hour = int(config_dict['simulation settings']['time steps per hour'])
-        config_dict.start_date = datetime.strptime(config_dict['simulation settings']['simulation reference year'] + ' ' +config_dict['simulation settings']['start date'], "%Y %m-%d %H:%M")
-        config_dict.final_date = datetime.strptime(config_dict['simulation settings']['simulation reference year'] + ' ' +config_dict['simulation settings']['final date'], "%Y %m-%d %H:%M")
-        config_dict.heating_start_date = datetime.strptime(config_dict['simulation settings']['simulation reference year'] + ' ' +config_dict['simulation settings']['heating season start'], "%Y %m-%d %H:%M")
-        config_dict.heating_final_date = datetime.strptime(config_dict['simulation settings']['simulation reference year'] + ' ' +config_dict['simulation settings']['heating season end'], "%Y %m-%d %H:%M")
-        config_dict.cooling_start_date = datetime.strptime(config_dict['simulation settings']['simulation reference year'] + ' ' +config_dict['simulation settings']['cooling season start'], "%Y %m-%d %H:%M")
-        config_dict.cooling_final_date = datetime.strptime(config_dict['simulation settings']['simulation reference year'] + ' ' +config_dict['simulation settings']['cooling season end'], "%Y %m-%d %H:%M")
+        simulation_settings = config_dict["simulation settings"]
+        config_dict.ts_per_hour = int(simulation_settings["time steps per hour"])
+        config_dict.start_date = _read_simulation_date(simulation_settings, "start date")
+        config_dict.final_date = _read_simulation_date(simulation_settings, "final date")
+        config_dict.heating_start_date = _read_simulation_date(simulation_settings, "heating season start")
+        config_dict.heating_final_date = _read_simulation_date(simulation_settings, "heating season end")
+        config_dict.cooling_start_date = _read_simulation_date(simulation_settings, "cooling season start")
+        config_dict.cooling_final_date = _read_simulation_date(simulation_settings, "cooling season end")
         config_dict.time_step = int(3600 / config_dict.ts_per_hour)  # s
         config_dict.number_of_time_steps = int((config_dict.final_date - config_dict.start_date) / timedelta(
             minutes=config_dict.time_step / 60)) + 1

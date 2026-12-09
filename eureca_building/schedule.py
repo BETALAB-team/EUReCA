@@ -1,6 +1,4 @@
-"""
-This module includes functions to model any schedule
-"""
+"""Build and validate schedules at the simulation time step."""
 
 __author__ = "Enrico Prataviera"
 __credits__ = ["Enrico Prataviera"]
@@ -11,7 +9,6 @@ __maintainer__ = "Enrico Prataviera"
 import logging
 
 import numpy as np
-# import matplotlib.pyplot as plt
 
 from eureca_building.schedule_properties import schedule_types
 from eureca_building.config import CONFIG
@@ -24,11 +21,7 @@ from eureca_building.exceptions import (
 
 
 class Schedule:
-    """
-    Represents time-varying schedules for energy modeling (e.g., temperature, availability).
-    
-    Supports validation of bounds, unit types, and generation from constant or daily profiles.
-    """
+    """A time series such as a temperature setpoint or an availability profile."""
 
     def __init__(
             self,
@@ -38,20 +31,20 @@ class Schedule:
             lower_limit=None,
             upper_limit=None,
     ):
-        f"""Schedule Constructor and check the input values and types
-        
+        """Validate an annual sequence of schedule values.
+
         Parameters
         ----------
         name : str
-            name
+            Name used to identify the schedule.
         schedule_type : str
-            type of the {schedule_types["unit_type"]}
+            One of the unit types in schedule_types.
         schedule : numpy.array
-            the schedule array, length equal to 8760 time the number of time steps per hour
+            One-dimensional values with CONFIG.number_of_time_steps_year samples.
         upper_limit : float, default None
-            upper limit to check schedule validity
-        lower_limit: float, default None
-            upper limit to check schedule validity
+            Inclusive upper bound on schedule values.
+        lower_limit : float, default None
+            Inclusive lower bound on schedule values.
         """
         self.name = str(name)
         self.schedule_type = schedule_type
@@ -147,10 +140,6 @@ Number of time steps: {CONFIG.number_of_time_steps_year}
 
         self._schedule = value
 
-    # def plot(self):
-        # plt.plot(self.schedule)
-        # plt.title(f'Schedule: {self.name}')
-
     @classmethod
     def from_daily_schedule(
             cls,
@@ -165,33 +154,34 @@ Number of time steps: {CONFIG.number_of_time_steps_year}
             starting_day: int = 0,
             holidays: tuple = (),
     ):
-        f"""Class method. This method allows to create a simulation schedule using daily profiles.
+        """Repeat weekday and weekend profiles and substitute holiday profiles.
 
         Parameters
         ----------
         name : str
-            name
-        schedule_type :
-            type of the {schedule_types["unit_type"]}
+            Name used to identify the schedule.
+        schedule_type : str
+            One of the unit types in schedule_types.
         schedule_week_day : numpy.array
-            week_day schedule (length 24 * n_ts)
+            Profile for Monday through Friday.
         schedule_saturday : numpy.array
-            saturday  schedule (length 24 * n_ts)
+            Profile for Saturday.
         schedule_sunday : numpy.array
-            sunday  schedule (length 24 * n_ts)
+            Profile for Sunday.
         schedule_holiday : numpy.array
-            holiday schedule (length 24 * n_ts)
+            Replacement profile for a holiday. Each daily profile contains
+            24 times the configured number of time steps per hour.
         upper_limit : float, default None
-            upper limit to check schedule validity
+            Inclusive upper bound on schedule values.
         lower_limit : float, default None
-            upper limit to check schedule validity
-        holidays : tuple
-            tuple of holidays (with int from 0 to 364)
+            Inclusive lower bound on schedule values.
+        holidays : iterable of int
+            Zero-based calendar day indices for holiday profiles.
         starting_day : int
-            day to start the year (0 monday, 1 tuesday, ... 6 sunday)
+            Weekday on which the year starts, with Monday as 0 and Sunday as 6.
 
         Returns
-        ----------
+        -------
         eureca_building.schedule.Schedule
         """
         try:
@@ -200,8 +190,8 @@ Number of time steps: {CONFIG.number_of_time_steps_year}
             raise TypeError(
                 f"Schedule {name}, holidays is not a tuple: holidays = {holidays}"
             )
-        for i in holidays:
-            if not isinstance(i, int) or i > 364:
+        for day in holidays:
+            if not isinstance(day, int) or day > 364:
                 raise TypeError(
                     f"Schedule {name}, holidays list must contain only int less from 0 to 364: holidays = {holidays}"
                 )
@@ -210,26 +200,27 @@ Number of time steps: {CONFIG.number_of_time_steps_year}
             raise TypeError(
                 f"Schedule {name}, starting day must be an int between 0 and 6: starting day = {starting_day}"
             )
-
-
-        week = np.hstack([np.tile(schedule_week_day, 5),schedule_saturday,schedule_sunday])
-        year = np.tile(week,54)
-        year_net = year[starting_day * 24 * CONFIG.ts_per_hour : (starting_day * 24 + 8760) * CONFIG.ts_per_hour]
-        if CONFIG.ts_per_hour > 1:
-            year_net = year_net[:(1-CONFIG.ts_per_hour)]
-        for day in holidays:
-            year_net[day * 24 * CONFIG.ts_per_hour: (day + 1) * 24 * CONFIG.ts_per_hour] = schedule_holiday
-
-        schedule = cls(
-            name = name,
-            schedule_type = schedule_type,
-            schedule = year_net,
-            upper_limit = upper_limit,
-            lower_limit = lower_limit,
+        weekly_profile = np.hstack(
+            [np.tile(schedule_week_day, 5), schedule_saturday, schedule_sunday]
         )
+        repeated_weeks = np.tile(weekly_profile, 54)
+        first_sample = starting_day * 24 * CONFIG.ts_per_hour
+        end_sample = (starting_day * 24 + 8760) * CONFIG.ts_per_hour
+        annual_values = repeated_weeks[first_sample:end_sample]
+        if CONFIG.ts_per_hour > 1:
+            annual_values = annual_values[:1 - CONFIG.ts_per_hour]
+        for day in holidays:
+            day_start = day * 24 * CONFIG.ts_per_hour
+            day_end = (day + 1) * 24 * CONFIG.ts_per_hour
+            annual_values[day_start:day_end] = schedule_holiday
 
-        return schedule
-
+        return cls(
+            name=name,
+            schedule_type=schedule_type,
+            schedule=annual_values,
+            upper_limit=upper_limit,
+            lower_limit=lower_limit,
+        )
 
     @classmethod
     def from_constant_value(
@@ -240,35 +231,33 @@ Number of time steps: {CONFIG.number_of_time_steps_year}
             lower_limit=None,
             upper_limit=None,
     ):
-        f"""Class method. This method allows to create a simulation schedule from a constant value.
+        """Fill the annual schedule with one value.
 
         Parameters
         ----------
         name : str
-            Name
+            Name used to identify the schedule.
         schedule_type : str
-            type of the {schedule_types["unit_type"]}
+            One of the unit types in schedule_types.
         value : float
-            the schedule value (might be of different units)
+            Value repeated at every simulation time step.
         upper_limit : float, default None
-            upper limit to check schedule validity
-        lower_limit: float, default None
-            upper limit to check schedule validity
+            Inclusive upper bound on schedule values.
+        lower_limit : float, default None
+            Inclusive lower bound on schedule values.
 
         Returns
         -------
         eureca_building.schedule.Schedule
         """
 
-        sched = np.array([value] * 24 * 365 * CONFIG.ts_per_hour)
+        annual_values = np.array([value] * 24 * 365 * CONFIG.ts_per_hour)
         if CONFIG.ts_per_hour > 1:
-            sched = sched[:(1-CONFIG.ts_per_hour)]
-        schedule = cls(
+            annual_values = annual_values[:1 - CONFIG.ts_per_hour]
+        return cls(
             name=name,
             schedule_type=schedule_type,
-            schedule=sched,
+            schedule=annual_values,
             upper_limit=upper_limit,
             lower_limit=lower_limit,
         )
-
-        return schedule

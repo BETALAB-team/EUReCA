@@ -593,8 +593,9 @@ class Surface:
         return (flagNormal and flagPoints)
 
     def calculate_intersection_area(self, other_surface):
-        '''Calculates the area between two adjacent surfaces
-        reference: https://stackoverflow.com/questions/39003450/transform-3d-polygon-to-2d-perform-clipping-and-transform-back-to-3d
+        """Return the area of the first clipped overlap on this surface's plane.
+
+        See https://stackoverflow.com/questions/39003450/transform-3d-polygon-to-2d-perform-clipping-and-transform-back-to-3d
 
         Parameters
         ----------
@@ -604,33 +605,36 @@ class Surface:
         Returns
         -------
         float
-            The intersection area [m2]
-        '''
-
-        # Check Input data type
+            Area of the first overlap polygon in square metres, or zero.
+        """
 
         if not isinstance(other_surface, Surface):
             raise ValueError(
                 f"ERROR Surface class, surface {self.name}, calculate_intersection_area. other_surface is not a Surface object: otherSurface {other_surface}")
 
-        # Check the coincidence of two surface looking firstly at the coplanarity
-        # of the points and then the direction of the normals vectors
-        a = self._normal[0] * self._vertices[0][0] + self._normal[1] * self._vertices[0][1] + self._normal[2] * \
-            self._vertices[0][2]
-        proj_axis = max(range(3), key=lambda i: abs(self._normal[i]))
-        projA = [_project(x, proj_axis) for x in self._vertices]
-        projB = [_project(x, proj_axis) for x in other_surface._vertices]
-        scaledA = pc.scale_to_clipper(projA)
-        scaledB = pc.scale_to_clipper(projB)
+        plane_offset = (
+            self._normal[0] * self._vertices[0][0]
+            + self._normal[1] * self._vertices[0][1]
+            + self._normal[2] * self._vertices[0][2]
+        )
+        # Drop the axis with the largest normal component before 2D clipping.
+        projection_axis = max(range(3), key=lambda axis: abs(self._normal[axis]))
+        subject_polygon = [_project(vertex, projection_axis) for vertex in self._vertices]
+        clip_polygon = [_project(vertex, projection_axis) for vertex in other_surface._vertices]
+        scaled_subject = pc.scale_to_clipper(subject_polygon)
+        scaled_clip = pc.scale_to_clipper(clip_polygon)
         clipper = pc.Pyclipper()
-        clipper.AddPath(scaledA, poly_type=pc.PT_SUBJECT, closed=True)
-        clipper.AddPath(scaledB, poly_type=pc.PT_CLIP, closed=True)
-        intersections = clipper.Execute(pc.CT_INTERSECTION, pc.PFT_NONZERO, pc.PFT_NONZERO)
-        intersections = [pc.scale_from_clipper(i) for i in intersections]
-        if len(intersections) == 0:
+        clipper.AddPath(scaled_subject, poly_type=pc.PT_SUBJECT, closed=True)
+        clipper.AddPath(scaled_clip, poly_type=pc.PT_CLIP, closed=True)
+        clipped_paths = clipper.Execute(pc.CT_INTERSECTION, pc.PFT_NONZERO, pc.PFT_NONZERO)
+        overlap_polygons = [pc.scale_from_clipper(path) for path in clipped_paths]
+        if len(overlap_polygons) == 0:
             return 0
-        intersection = tuple([_project_inv(x, proj_axis, a, self._normal) for x in intersections[0]])
-        area = polygon_area(intersection)
+        overlap_vertices = tuple([
+            _project_inv(point, projection_axis, plane_offset, self._normal)
+            for point in overlap_polygons[0]
+        ])
+        area = polygon_area(overlap_vertices)
         return area if area > 0 else 0.
 
     def reduce_area(self, area_to_reduce):

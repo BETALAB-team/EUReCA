@@ -255,6 +255,32 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
         self.heating_system.solve_system(heat_load, dhw_load, weather, t, air_t, air_rh)
         self.cooling_system.solve_system(cool_load, weather, t, air_t, air_rh)
 
+    def _assemble_timestep_results(self, results):
+        """Build the result frame with building columns followed by zone columns."""
+        zone_metrics = [metric for metric in results if metric.startswith("TZ")]
+        building_metrics = [metric for metric in results if not metric.startswith("TZ")]
+        zone_names = [zone.name for zone in self._thermal_zones_list]
+        zone_columns = pd.MultiIndex.from_product([zone_metrics, zone_names])
+        building_columns = pd.MultiIndex.from_product([building_metrics, [f"Bd {self.name}"]])
+        timestamps = pd.date_range(
+            start=CONFIG.start_date,
+            periods=CONFIG.number_of_time_steps,
+            freq=f"{CONFIG.time_step}s",
+        )
+        zone_frame = pd.DataFrame(
+            0., index=range(CONFIG.number_of_time_steps), columns=zone_columns
+        )
+        building_frame = pd.DataFrame(
+            0., index=range(CONFIG.number_of_time_steps), columns=building_columns
+        )
+        combined = pd.concat([building_frame, zone_frame], axis=1)
+        for metric in zone_metrics:
+            combined[metric] = results[metric]
+        for metric in building_metrics:
+            combined[metric] = results[metric]
+        combined.index = timestamps
+        return combined
+
     def simulate(self,
                  weather_object: WeatherFile,
                  t_start: int = CONFIG.start_time_step,
@@ -382,24 +408,7 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
             results['Cooling system electric consumption [kWh]'][t - t_start,0] = self.cooling_system.electric_consumption/1000
             results['AHU electric consumption [kWh]'][t - t_start,0] = results['TZ AHU electric load [kW]'][t - t_start, :].sum() / CONFIG.ts_per_hour
 
-        # results[ 'Solar Thermal PRoduction [Wh]'] = np.array(self.heating_system.solar_gain)
-        # print((np.max(results['Solar Thermal Production [Wh]'])))
-        # Saving results
-
-        tz_labels = [res for res in results.keys() if res.startswith("TZ")]
-        bd_labels = [res for res in results.keys() if not res.startswith("TZ")]
-        tz_names = [tz.name for tz in self._thermal_zones_list]
-        columns_tz = pd.MultiIndex.from_product([tz_labels,tz_names])
-        columns_bd = pd.MultiIndex.from_product([bd_labels,[f"Bd {self.name}"]])
-        Time_index = pd.date_range(start = CONFIG.start_date,periods = CONFIG.number_of_time_steps, freq = f"{CONFIG.time_step}s")
-        tz = pd.DataFrame(0., index = range(CONFIG.number_of_time_steps), columns = columns_tz)
-        bd = pd.DataFrame(0., index = range(CONFIG.number_of_time_steps), columns = columns_bd)
-        total = pd.concat([bd, tz], axis=1)
-        for tz_result_label in tz_labels:
-            total[tz_result_label] = results[tz_result_label]
-        for bd_result_label in bd_labels:
-            total[bd_result_label] = results[bd_result_label]
-        total.index=Time_index    
+        total = self._assemble_timestep_results(results)
         total['Electric consumption [kWh]'] += total["Heating system electric consumption [kWh]"]\
                 + total["Cooling system electric consumption [kWh]"] \
                 + total["Appliances electric consumption [kWh]"] \
