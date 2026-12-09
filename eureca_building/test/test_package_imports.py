@@ -27,6 +27,7 @@ pairs = [
     ("eureca_building.material", "eureca.building.physics.material", "Material"),
     ("eureca_building.window", "eureca.building.physics.window", "SimpleWindow"),
     ("eureca_building.air_handling_unit", "eureca.building.system.air_handling_unit", "AirHandlingUnit"),
+    ("eureca_building.pv_system", "eureca.building.system.pv_system", "PV_system"),
     ("eureca_building.domestic_hot_water", "eureca.building.occupant.domestic_hot_water", "DomesticHotWater"),
     ("eureca_building.internal_load", "eureca.building.occupant.internal_load", "People"),
     ("eureca_building.systems_info", "eureca.building.system.systems_info", "systems_info"),
@@ -99,6 +100,14 @@ with patch.dict(legacy_units.material_limits, {"thickness": [0., .2]}):
     assert material.material_limits["thickness"] == [0., .2]
 with patch.dict(legacy_units.window_material_limits, {"window_u_value": [.2, 4.]}):
     assert window.window_material_limits["window_u_value"] == [.2, 4.]
+pv = importlib.import_module("eureca.building.system.pv_system")
+legacy_pv = importlib.import_module("eureca_building.pv_system")
+assert pv.CONFIG is CONFIG
+assert importlib.import_module("eureca_building.building").PV_system is pv.PV_system
+assert importlib.import_module("eureca.city.city").PV_system is pv.PV_system
+replacement_config = object()
+with patch.object(legacy_pv, "CONFIG", replacement_config):
+    assert pv.CONFIG is replacement_config
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
