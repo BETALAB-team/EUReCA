@@ -134,6 +134,23 @@ writes results and logs to the selected output directory. Use `--config` to
 select a different simulation settings JSON. If running from an installed
 package, pass `--input-dir` with the path to a copy of the example inputs.
 
+### Example inputs and legacy datasets
+
+| Location | Contents |
+| --- | --- |
+| [District inputs](examples/district/inputs) | The complete five-building example used by `python -m eureca_ubem`. |
+| [Padua variants](examples/district/variants/padua) | An alternate district footprint and a QGIS-exported schedule workbook. These are sample inputs for the Python API. |
+| [Envelope datasets](examples/datasets/envelopes) | The URBEM and Swedish TABULA archetype workbooks. |
+| [Templates](examples/templates) | The blank envelope input workbook. |
+
+`eureca_ubem/Input` retains byte-identical copies of the five legacy datasets
+for callers using those paths. When updating a dataset, update its compatibility
+copy as well. `Input/Main.py` forwards to the package entry point.
+`Input/simulation.py` remains the older integration for callers that supply
+their own input paths and optional local `appsettings.json`.
+
+### Python API
+
 For a custom district model, use the Python API:
 
 ```

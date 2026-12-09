@@ -29,6 +29,7 @@ Elenco_pacchetti.txt
 /eureca/
 /.vscode/
 /output_folder/
+~$*.xlsx
 Main_test_DHW.py
 /dist/
 /build/
