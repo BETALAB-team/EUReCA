@@ -34,6 +34,7 @@ pairs = [
     ("eureca_building.systems_info", "eureca.building.system.systems_info", "systems_info"),
     ("eureca_building.solar_thermal_system", "eureca.building.system.solar_thermal_system", "SolarThermal_Collector"),
     ("eureca_building.systems", "eureca.building.system.systems", "System"),
+    ("eureca_ubem.systems_templates", "eureca.city.systems_templates", "load_system_templates"),
     ("eureca_ubem.city", "eureca.city.city", "City"),
 ]
 for legacy, canonical, class_name in pairs:
@@ -115,6 +116,17 @@ assert importlib.import_module("eureca.city.city").PV_system is pv.PV_system
 replacement_config = object()
 with patch.object(legacy_pv, "CONFIG", replacement_config):
     assert pv.CONFIG is replacement_config
+templates = importlib.import_module("eureca.city.systems_templates")
+legacy_templates = importlib.import_module("eureca_ubem.systems_templates")
+assert templates.CONFIG is CONFIG
+assert importlib.import_module("eureca.city.city").load_system_templates is templates.load_system_templates
+assert templates.HeatingFromParams is canonical_systems.HeatingFromParams
+assert templates.CoolingFromParams is canonical_systems.CoolingFromParams
+for name in ("hvac_heating_systems_classes", "hvac_cooling_systems_classes"):
+    registry = getattr(legacy_templates, name)
+    assert registry is getattr(templates, name) is getattr(canonical_systems, name)
+    with patch.dict(registry, {"fixture": object}):
+        assert getattr(canonical_systems, name)["fixture"] is object
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
