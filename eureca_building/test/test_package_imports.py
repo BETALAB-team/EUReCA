@@ -23,6 +23,7 @@ pairs = [
     ("eureca_building._geometry_auxiliary_functions", "eureca.building.geometry.polygons", "polygon_area"),
     ("eureca_building._VDI6007_auxiliary_functions", "eureca.building.physics.vdi6007", "tri2star"),
     ("eureca_building.material", "eureca.building.physics.material", "Material"),
+    ("eureca_building.window", "eureca.building.physics.window", "SimpleWindow"),
     ("eureca_building.domestic_hot_water", "eureca.building.occupant.domestic_hot_water", "DomesticHotWater"),
     ("eureca_building.internal_load", "eureca.building.occupant.internal_load", "People"),
     ("eureca_building.systems_info", "eureca.building.system.systems_info", "systems_info"),
@@ -67,6 +68,8 @@ construction = importlib.import_module("eureca_building.construction")
 assert construction.Material is material.Material
 assert construction.AirGapMaterial is material.AirGapMaterial
 assert pickle.loads(b"ceureca_building.material\\nAirGapMaterial\\n.") is material.AirGapMaterial
+window = importlib.import_module("eureca.building.physics.window")
+assert importlib.import_module("eureca_building.surface").SimpleWindow is window.SimpleWindow
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
