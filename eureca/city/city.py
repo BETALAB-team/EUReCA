@@ -28,7 +28,7 @@ from eureca_ubem._district_summary import district_summary
 from eureca_ubem.end_uses import load_schedules
 from eureca_ubem.envelope_types import load_envelopes
 from eureca_ubem.systems_templates import load_system_templates
-from eureca_ubem.electric_load_italian_distribution import get_italian_random_el_loads
+from eureca.building.occupant.electric_load_italian_distribution import get_italian_random_el_loads
 
 #%% ---------------------------------------------------------------------------------------------------
 #%% City class
