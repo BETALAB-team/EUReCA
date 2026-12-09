@@ -22,6 +22,7 @@ CONFIG.output_path = sys.argv[1]
 pairs = [
     ("eureca_building._geometry_auxiliary_functions", "eureca.building.geometry.polygons", "polygon_area"),
     ("eureca_building._VDI6007_auxiliary_functions", "eureca.building.physics.vdi6007", "tri2star"),
+    ("eureca_building.material", "eureca.building.physics.material", "Material"),
     ("eureca_building.domestic_hot_water", "eureca.building.occupant.domestic_hot_water", "DomesticHotWater"),
     ("eureca_building.internal_load", "eureca.building.occupant.internal_load", "People"),
     ("eureca_building.systems_info", "eureca.building.system.systems_info", "systems_info"),
@@ -61,6 +62,11 @@ dhw = importlib.import_module("eureca.building.occupant.domestic_hot_water")
 assert dhw.CONFIG is CONFIG
 assert zone.DomesticHotWater is dhw.DomesticHotWater
 assert importlib.import_module("eureca_ubem.end_uses").DomesticHotWater is dhw.DomesticHotWater
+material = importlib.import_module("eureca.building.physics.material")
+construction = importlib.import_module("eureca_building.construction")
+assert construction.Material is material.Material
+assert construction.AirGapMaterial is material.AirGapMaterial
+assert pickle.loads(b"ceureca_building.material\\nAirGapMaterial\\n.") is material.AirGapMaterial
 """
     subprocess.run(
         [sys.executable, "-c", script, str(tmp_path), str(legacy_first)],
