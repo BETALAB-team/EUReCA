@@ -105,6 +105,7 @@ pairs = [
     ("eureca_building.construction_dataset", "eureca.building.physics.construction_dataset", "ConstructionDataset"),
     ("eureca_building.surface", "eureca.building.geometry.surface", "Surface"),
     ("eureca_building.weather", "eureca.building.weather", "WeatherFile"),
+    ("eureca_building.ventilation", "eureca.building.ventilation", "NaturalVentilation"),
     ("eureca_building.air_handling_unit", "eureca.building.system.air_handling_unit", "AirHandlingUnit"),
     ("eureca_building.pv_system", "eureca.building.system.pv_system", "PV_system"),
     ("eureca_building.domestic_hot_water", "eureca.building.occupant.domestic_hot_water", "DomesticHotWater"),
@@ -207,7 +208,19 @@ assert zone.HeatRecoveryUnit is ahu.HeatRecoveryUnit
 assert importlib.import_module("eureca.city.city").AirHandlingUnit is ahu.AirHandlingUnit
 assert pickle.loads(b"ceureca_building.air_handling_unit\\nHeatRecoveryUnit\\n.") is ahu.HeatRecoveryUnit
 fluids = importlib.import_module("eureca.building.physics.fluids_properties")
-ventilation = importlib.import_module("eureca_building.ventilation")
+ventilation = importlib.import_module("eureca.building.ventilation")
+assert ventilation.Schedule is schedule.Schedule
+assert ventilation.ventilation_prop is schedule_properties.ventilation_prop is ahu.ventilation_prop
+assert ventilation.Surface is surface.Surface
+assert zone.NaturalVentilation is ventilation.NaturalVentilation
+assert zone.Infiltration is ventilation.Infiltration
+assert ahu.MechanicalVentilation is ventilation.MechanicalVentilation
+end_use = importlib.import_module("eureca.city.end_uses")
+assert end_use.Infiltration is ventilation.Infiltration
+assert end_use.MechanicalVentilation is ventilation.MechanicalVentilation
+for class_name in ("Ventilation", "Infiltration", "MechanicalVentilation"):
+    old_reference = f"ceureca_building.ventilation\\n{class_name}\\n.".encode("ascii")
+    assert pickle.loads(old_reference) is getattr(ventilation, class_name)
 assert ventilation.air_properties is zone.air_properties is ahu.air_properties is fluids.air_properties
 assert dhw.water_properties is canonical_systems.water_properties is fluids.water_properties
 assert zone.vapour_properties is ahu.vapour_properties is fluids.vapour_properties
