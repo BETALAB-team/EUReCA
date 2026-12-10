@@ -20,6 +20,11 @@ from eureca_building.config import CONFIG
 
 CONFIG.output_path = sys.argv[1]
 pairs = [
+    (
+        "eureca_building._auxiliary_function_for_monthly_calc",
+        "eureca.building.physics._auxiliary_function_for_monthly_calc",
+        "get_monthly_value_from_annual_vector",
+    ),
     ("eureca_building.units", "eureca.building.physics.units", "units"),
     ("eureca_building.fluids_properties", "eureca.building.physics.fluids_properties", "air_properties"),
     ("eureca_building._geometry_auxiliary_functions", "eureca.building.geometry.polygons", "polygon_area"),
@@ -51,6 +56,12 @@ for legacy, canonical, class_name in pairs:
     # Protocol 0 GLOBAL uses the legacy import string stored in older pickles.
     old_reference = f"c{legacy}\\n{class_name}\\n.".encode("ascii")
     assert pickle.Unpickler(BytesIO(old_reference)).load() is expected
+
+monthly = importlib.import_module("eureca.building.physics._auxiliary_function_for_monthly_calc")
+assert monthly.CONFIG is CONFIG
+for consumer in ("building", "thermal_zone", "weather"):
+    module = importlib.import_module(f"eureca_building.{consumer}")
+    assert module.get_monthly_value_from_annual_vector is monthly.get_monthly_value_from_annual_vector
 
 legacy_systems = importlib.import_module("eureca_building.systems")
 canonical_systems = importlib.import_module("eureca.building.system.systems")
