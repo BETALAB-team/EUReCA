@@ -104,6 +104,7 @@ pairs = [
     ("eureca_building.construction", "eureca.building.physics.construction", "Construction"),
     ("eureca_building.construction_dataset", "eureca.building.physics.construction_dataset", "ConstructionDataset"),
     ("eureca_building.surface", "eureca.building.geometry.surface", "Surface"),
+    ("eureca_building.weather", "eureca.building.weather", "WeatherFile"),
     ("eureca_building.air_handling_unit", "eureca.building.system.air_handling_unit", "AirHandlingUnit"),
     ("eureca_building.pv_system", "eureca.building.system.pv_system", "PV_system"),
     ("eureca_building.domestic_hot_water", "eureca.building.occupant.domestic_hot_water", "DomesticHotWater"),
@@ -226,6 +227,20 @@ with patch.dict(legacy_units.material_limits, {"thickness": [0., .2]}):
     assert material.material_limits["thickness"] == [0., .2]
 with patch.dict(legacy_units.window_material_limits, {"window_u_value": [.2, 4.]}):
     assert window.window_material_limits["window_u_value"] == [.2, 4.]
+weather = importlib.import_module("eureca.building.weather")
+assert weather.CONFIG is CONFIG
+assert weather.get_monthly_value_from_annual_vector is monthly.get_monthly_value_from_annual_vector
+for consumer in (
+    "eureca_building.building",
+    "eureca_building.thermal_zone",
+    "eureca_building.ventilation",
+    "eureca.building.system.air_handling_unit",
+    "eureca.building.system.pv_system",
+    "eureca.building.system.solar_thermal_system",
+    "eureca.city.city",
+):
+    assert importlib.import_module(consumer).WeatherFile is weather.WeatherFile
+
 pv = importlib.import_module("eureca.building.system.pv_system")
 legacy_pv = importlib.import_module("eureca_building.pv_system")
 assert pv.CONFIG is CONFIG
