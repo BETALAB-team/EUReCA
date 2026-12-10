@@ -103,6 +103,7 @@ pairs = [
     ("eureca_building.window", "eureca.building.physics.window", "SimpleWindow"),
     ("eureca_building.construction", "eureca.building.physics.construction", "Construction"),
     ("eureca_building.construction_dataset", "eureca.building.physics.construction_dataset", "ConstructionDataset"),
+    ("eureca_building.surface", "eureca.building.geometry.surface", "Surface"),
     ("eureca_building.air_handling_unit", "eureca.building.system.air_handling_unit", "AirHandlingUnit"),
     ("eureca_building.pv_system", "eureca.building.system.pv_system", "PV_system"),
     ("eureca_building.domestic_hot_water", "eureca.building.occupant.domestic_hot_water", "DomesticHotWater"),
@@ -185,7 +186,14 @@ assert construction.Material is material.Material
 assert construction.AirGapMaterial is material.AirGapMaterial
 assert pickle.loads(b"ceureca_building.material\\nAirGapMaterial\\n.") is material.AirGapMaterial
 window = importlib.import_module("eureca.building.physics.window")
-assert importlib.import_module("eureca_building.surface").SimpleWindow is window.SimpleWindow
+surface = importlib.import_module("eureca.building.geometry.surface")
+assert surface.CONFIG is CONFIG
+assert surface.SimpleWindow is window.SimpleWindow
+assert zone.Surface is importlib.import_module("eureca_building.ventilation").Surface is surface.Surface
+assert zone.SurfaceInternalMass is surface.SurfaceInternalMass
+city = importlib.import_module("eureca.city.city")
+assert city.Surface is surface.Surface and city.SurfaceInternalMass is surface.SurfaceInternalMass
+assert pickle.loads(b"ceureca_building.surface\\nSurfaceInternalMass\\n.") is surface.SurfaceInternalMass
 dataset = importlib.import_module("eureca.building.physics.construction_dataset")
 assert dataset.SimpleWindow is window.SimpleWindow
 assert dataset.Material is material.Material
