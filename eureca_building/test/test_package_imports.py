@@ -110,6 +110,7 @@ pairs = [
     ("eureca_building.pv_system", "eureca.building.system.pv_system", "PV_system"),
     ("eureca_building.domestic_hot_water", "eureca.building.occupant.domestic_hot_water", "DomesticHotWater"),
     ("eureca_building.internal_load", "eureca.building.occupant.internal_load", "People"),
+    ("eureca_building.thermal_zone", "eureca.building.thermal_zone", "ThermalZone"),
     ("eureca_building.systems_info", "eureca.building.system.systems_info", "systems_info"),
     ("eureca_building.solar_thermal_system", "eureca.building.system.solar_thermal_system", "SolarThermal_Collector"),
     ("eureca_building.systems", "eureca.building.system.systems", "System"),
@@ -172,7 +173,10 @@ polygons = importlib.import_module("eureca.building.geometry.polygons")
 assert importlib.import_module("eureca_building.surface").polygon_area is polygons.polygon_area
 assert importlib.import_module("eureca.city.city").normal_versor_2 is polygons.normal_versor_2
 vdi6007 = importlib.import_module("eureca.building.physics.vdi6007")
-zone = importlib.import_module("eureca_building.thermal_zone")
+zone = importlib.import_module("eureca.building.thermal_zone")
+assert zone.CONFIG is CONFIG
+assert importlib.import_module("eureca_building.building").ThermalZone is zone.ThermalZone
+assert importlib.import_module("eureca.city.city").ThermalZone is zone.ThermalZone
 for name in ("impedence_parallel", "tri2star", "long_wave_radiation", "loadHK"):
     assert getattr(zone, name) is getattr(vdi6007, name)
 dhw = importlib.import_module("eureca.building.occupant.domestic_hot_water")
