@@ -65,6 +65,7 @@ pairs = [
     ("eureca_building.schedule", "eureca.building.schedule", "Schedule"),
     ("eureca_building.units", "eureca.building.physics.units", "units"),
     ("eureca_building.fluids_properties", "eureca.building.physics.fluids_properties", "air_properties"),
+    ("eureca_building.setpoints", "eureca.building.setpoints", "SetpointDualBand"),
     ("eureca_building._geometry_auxiliary_functions", "eureca.building.geometry.polygons", "polygon_area"),
     ("eureca_building._VDI6007_auxiliary_functions", "eureca.building.physics.vdi6007", "tri2star"),
     ("eureca_building.material", "eureca.building.physics.material", "Material"),
@@ -115,6 +116,14 @@ for consumer in (
     "eureca_building.ventilation",
 ):
     assert importlib.import_module(consumer).Schedule is schedule.Schedule
+
+setpoints = importlib.import_module("eureca.building.setpoints")
+assert setpoints.Schedule is schedule.Schedule
+assert setpoints.setpoint_prop is schedule_properties.setpoint_prop
+assert setpoints.vapour_properties is importlib.import_module("eureca.building.physics.fluids_properties").vapour_properties
+assert importlib.import_module("eureca_building.thermal_zone").Setpoint is setpoints.Setpoint
+assert importlib.import_module("eureca.city.end_uses").SetpointDualBand is setpoints.SetpointDualBand
+assert pickle.loads(b"ceureca_building.setpoints\\nSetpoint\\n.") is setpoints.Setpoint
 
 legacy_systems = importlib.import_module("eureca_building.systems")
 canonical_systems = importlib.import_module("eureca.building.system.systems")
