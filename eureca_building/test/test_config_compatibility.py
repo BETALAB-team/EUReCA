@@ -68,6 +68,7 @@ def test_config_import_order_and_successive_loads(tmp_path, load_before_imports)
 import importlib
 from inspect import signature
 import json
+import logging
 from pathlib import Path
 import sys
 
@@ -83,6 +84,20 @@ assert importlib.import_module("eureca").config is config
 assert config.load_config.__globals__ is vars(alias)
 
 initial = config.CONFIG
+root_logger = logging.getLogger()
+initial_handlers = root_logger.handlers.copy()
+
+def import_logs():
+    legacy, canonical = "eureca_building.logs", "eureca.logs"
+    log_names = (legacy, canonical) if load_before_imports else (canonical, legacy)
+    assert all(name not in sys.modules for name in log_names)
+    first, second = map(importlib.import_module, log_names)
+    assert first is second
+    assert importlib.import_module("eureca_building").logs is first
+    assert importlib.import_module("eureca").logs is first
+    assert first.root_logger is root_logger
+    assert root_logger.handlers == initial_handlers + [first.handler]
+    return first
 
 def settings(name, steps, start, output_format):
     values = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
@@ -100,6 +115,7 @@ first_settings["first-only"] = {"marker": "retained"}
 if not load_before_imports:
     # City imports logging, which opens its file in the current output path.
     Path(initial.output_path).mkdir()
+    logs = import_logs()
     importlib.import_module("eureca.city.city")
 
 first = config.load_config(first_settings)
@@ -107,12 +123,14 @@ assert config.CONFIG is first and first is not initial
 old_model = config.model
 old_section = getattr(config, "first-only")
 assert old_model is first["model"]
+if load_before_imports:
+    logs = import_logs()
 
 city = importlib.import_module("eureca.city.city")
 building = importlib.import_module("eureca_building.building")
 weather = importlib.import_module("eureca_building.weather")
 schedule = importlib.import_module("eureca.building.schedule")
-logs = importlib.import_module("eureca_building.logs")
+assert root_logger.handlers == initial_handlers + [logs.handler]
 city_defaults = signature(city.City).parameters
 building_defaults = signature(building.Building.simulate).parameters
 captured = first if load_before_imports else initial
@@ -122,7 +140,12 @@ assert city_defaults["output_folder"].default == captured.output_path
 assert signature(city.City.simulate).parameters["output_type"].default == captured.output_file_format
 assert building_defaults["t_start"].default == captured.start_time_step
 assert building_defaults["t_stop"].default == captured.final_time_step
-assert Path(captured.output_path, "logging.log").is_file()
+log_path = Path(captured.output_path, "logging.log").resolve()
+assert Path(logs.handler.baseFilename) == log_path
+assert root_logger.level == logging.ERROR
+root_logger.error("logging compatibility fixture")
+logs.handler.flush()
+assert "logging compatibility fixture" in log_path.read_text(encoding="utf-8")
 
 second_path = Path("second.json")
 second_path.write_text(
@@ -146,6 +169,8 @@ assert signature(city.City).parameters["output_folder"].default == captured.outp
 assert signature(city.City.simulate).parameters["output_type"].default == captured.output_file_format
 assert signature(building.Building.simulate).parameters["t_start"].default == captured.start_time_step
 assert not Path(second.output_path, "logging.log").exists()
+assert root_logger.handlers == initial_handlers + [logs.handler]
+assert Path(logs.handler.baseFilename) == log_path
 """,
         str(load_before_imports),
     )
