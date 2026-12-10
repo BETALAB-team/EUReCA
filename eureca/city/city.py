@@ -15,19 +15,19 @@ from cjio import cityjson
 from scipy.spatial import cKDTree
 from shapely.validation import make_valid
 from shapely.geometry import MultiPolygon
-from eureca_building.config import CONFIG
-import eureca_building.logs
-from eureca_building.pv_system import PV_system
-from eureca_building.weather import WeatherFile
-from eureca_building.thermal_zone import ThermalZone
-from eureca_building.building import Building
-from eureca_building.surface import Surface, SurfaceInternalMass
-from eureca_building._geometry_auxiliary_functions import normal_versor_2
-from eureca_building.air_handling_unit import AirHandlingUnit
-from eureca_ubem._district_summary import district_summary
-from eureca_ubem.end_uses import load_schedules
-from eureca_ubem.envelope_types import load_envelopes
-from eureca_ubem.systems_templates import load_system_templates
+from eureca.config import CONFIG
+import eureca.logs
+from eureca.building.system.pv_system import PV_system
+from eureca.building.weather import WeatherFile
+from eureca.building.thermal_zone import ThermalZone
+from eureca.building.building import Building
+from eureca.building.geometry.surface import Surface, SurfaceInternalMass
+from eureca.building.geometry.polygons import normal_versor_2
+from eureca.building.system.air_handling_unit import AirHandlingUnit
+from eureca.city._district_summary import district_summary
+from eureca.city.end_uses import load_schedules
+from eureca.city.envelope_types import load_envelopes
+from eureca.city.systems_templates import load_system_templates
 from eureca.building.occupant.electric_load_italian_distribution import get_italian_random_el_loads
 
 #%% ---------------------------------------------------------------------------------------------------
