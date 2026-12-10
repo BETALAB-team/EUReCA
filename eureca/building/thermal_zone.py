@@ -16,18 +16,18 @@ import numpy as np
 # import pandas as pd
 from scipy import interpolate
 
-from eureca_building.config import CONFIG
-from eureca_building.surface import Surface, SurfaceInternalMass
-from eureca_building.fluids_properties import air_properties, vapour_properties
-from eureca_building._VDI6007_auxiliary_functions import impedence_parallel, tri2star, long_wave_radiation, loadHK
-from eureca_building.internal_load import Lights, ElectricLoad, People, InternalLoad
-from eureca_building.ventilation import NaturalVentilation, Infiltration
-from eureca_building.air_handling_unit import AirHandlingUnit, HeatRecoveryUnit
-from eureca_building.domestic_hot_water import DomesticHotWater
-from eureca_building.weather import WeatherFile
-from eureca_building._auxiliary_function_for_monthly_calc import get_monthly_value_from_annual_vector
-from eureca_building.setpoints import Setpoint
-from eureca_building.exceptions import (
+from eureca.config import CONFIG
+from eureca.building.geometry.surface import Surface, SurfaceInternalMass
+from eureca.building.physics.fluids_properties import air_properties, vapour_properties
+from eureca.building.physics.vdi6007 import impedence_parallel, tri2star, long_wave_radiation, loadHK
+from eureca.building.occupant.internal_load import Lights, ElectricLoad, People, InternalLoad
+from eureca.building.ventilation import NaturalVentilation, Infiltration
+from eureca.building.system.air_handling_unit import AirHandlingUnit, HeatRecoveryUnit
+from eureca.building.occupant.domestic_hot_water import DomesticHotWater
+from eureca.building.weather import WeatherFile
+from eureca.building.physics._auxiliary_function_for_monthly_calc import get_monthly_value_from_annual_vector
+from eureca.building.setpoints import Setpoint
+from eureca.building.exceptions import (
     Non3ComponentsVertex,
     SurfaceWrongNumberOfVertices,
     WindowToWallRatioOutsideBoundaries,
