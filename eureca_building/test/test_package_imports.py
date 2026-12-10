@@ -19,6 +19,43 @@ import sys
 from eureca_building.config import CONFIG
 
 CONFIG.output_path = sys.argv[1]
+legacy_exceptions_name = "eureca_building.exceptions"
+canonical_exceptions_name = "eureca.building.exceptions"
+exception_imports = (legacy_exceptions_name, canonical_exceptions_name)
+if sys.argv[2] != "True":
+    exception_imports = exception_imports[::-1]
+assert all(name not in sys.modules for name in exception_imports)
+first, second = map(importlib.import_module, exception_imports)
+assert first is second
+legacy_exceptions = importlib.import_module(legacy_exceptions_name)
+canonical_exceptions = importlib.import_module(canonical_exceptions_name)
+assert importlib.import_module("eureca_building").exceptions is canonical_exceptions
+for name, exception_type in vars(canonical_exceptions).items():
+    if not isinstance(exception_type, type) or not issubclass(exception_type, Exception):
+        continue
+    assert getattr(legacy_exceptions, name) is exception_type
+    old_reference = f"c{legacy_exceptions_name}\\n{name}\\n.".encode("ascii")
+    assert pickle.loads(old_reference) is exception_type
+    if issubclass(exception_type, canonical_exceptions.PropertyOutsideBoundaries):
+        instance = exception_type("wall", "thickness", [0.0, 1.0], "m", 2.0)
+    else:
+        instance = exception_type("example")
+    try:
+        raise instance
+    except getattr(legacy_exceptions, name) as caught:
+        assert caught is instance
+    restored = pickle.loads(pickle.dumps(instance))
+    assert type(restored) is exception_type
+    assert restored.args == instance.args
+    assert vars(restored) == vars(instance)
+assert canonical_exceptions.MaterialPropertyOutsideBoundaries.__bases__ == (
+    canonical_exceptions.PropertyOutsideBoundaries,
+)
+try:
+    raise canonical_exceptions.MaterialPropertyOutsideBoundaries("wall", "thickness")
+except legacy_exceptions.PropertyOutsideBoundaries as caught:
+    assert caught.args == ("wall", "thickness", None, None, None)
+
 pairs = [
     (
         "eureca_building._auxiliary_function_for_monthly_calc",
