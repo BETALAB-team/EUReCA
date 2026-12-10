@@ -101,6 +101,7 @@ pairs = [
     ("eureca_building._VDI6007_auxiliary_functions", "eureca.building.physics.vdi6007", "tri2star"),
     ("eureca_building.material", "eureca.building.physics.material", "Material"),
     ("eureca_building.window", "eureca.building.physics.window", "SimpleWindow"),
+    ("eureca_building.construction", "eureca.building.physics.construction", "Construction"),
     ("eureca_building.construction_dataset", "eureca.building.physics.construction_dataset", "ConstructionDataset"),
     ("eureca_building.air_handling_unit", "eureca.building.system.air_handling_unit", "AirHandlingUnit"),
     ("eureca_building.pv_system", "eureca.building.system.pv_system", "PV_system"),
@@ -176,7 +177,10 @@ assert dhw.CONFIG is CONFIG
 assert zone.DomesticHotWater is dhw.DomesticHotWater
 assert importlib.import_module("eureca_ubem.end_uses").DomesticHotWater is dhw.DomesticHotWater
 material = importlib.import_module("eureca.building.physics.material")
-construction = importlib.import_module("eureca_building.construction")
+construction = importlib.import_module("eureca.building.physics.construction")
+legacy_construction = importlib.import_module("eureca_building.construction")
+assert importlib.import_module("eureca_building.surface").Construction is construction.Construction
+assert legacy_construction.Construction.tot_heat_trans_coef is construction.Construction.tot_heat_trans_coef
 assert construction.Material is material.Material
 assert construction.AirGapMaterial is material.AirGapMaterial
 assert pickle.loads(b"ceureca_building.material\\nAirGapMaterial\\n.") is material.AirGapMaterial
