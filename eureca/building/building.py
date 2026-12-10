@@ -15,14 +15,14 @@ import os
 import numpy as np
 import pandas as pd
 
-from eureca_building.config import CONFIG
-from eureca_building._auxiliary_function_for_monthly_calc import get_monthly_value_from_annual_vector
-from eureca_building.thermal_zone import ThermalZone
-from eureca_building.pv_system import PV_system
-from eureca_building.solar_thermal_system import SolarThermal_Collector
-from eureca_building.weather import WeatherFile
-from eureca_building.systems import hvac_heating_systems_classes, hvac_cooling_systems_classes, System
-from eureca_building.exceptions import SimulationError
+from eureca.config import CONFIG
+from eureca.building.physics._auxiliary_function_for_monthly_calc import get_monthly_value_from_annual_vector
+from eureca.building.thermal_zone import ThermalZone
+from eureca.building.system.pv_system import PV_system
+from eureca.building.system.solar_thermal_system import SolarThermal_Collector
+from eureca.building.weather import WeatherFile
+from eureca.building.system.systems import hvac_heating_systems_classes, hvac_cooling_systems_classes, System
+from eureca.building.exceptions import SimulationError
 # %% Building class
 class Building:
     """This class is a wrapper for ThermalZone objects and HVAC objects
