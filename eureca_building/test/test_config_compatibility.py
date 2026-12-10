@@ -72,10 +72,17 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, sys.argv[1])
-from eureca_building import config
+load_before_imports = sys.argv[3] == "True"
+legacy_name, canonical_name = "eureca_building.config", "eureca.config"
+names = (legacy_name, canonical_name) if load_before_imports else (canonical_name, legacy_name)
+assert all(name not in sys.modules for name in names)
+config, alias = map(importlib.import_module, names)
+assert config is alias
+assert importlib.import_module("eureca_building").config is config
+assert importlib.import_module("eureca").config is config
+assert config.load_config.__globals__ is vars(alias)
 
 initial = config.CONFIG
-load_before_imports = sys.argv[3] == "True"
 
 def settings(name, steps, start, output_format):
     values = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
@@ -122,15 +129,16 @@ second_path.write_text(
     json.dumps(settings("second-output", 4, "01-03 00:00", "parquet")),
     encoding="utf-8",
 )
-second = config.load_config(str(second_path))
-assert config.CONFIG is second and second is not first
+second = alias.load_config(str(second_path))
+assert config.CONFIG is alias.CONFIG is second and second is not first
 assert second.ts_per_hour == 4 and first.ts_per_hour == 2 and initial.ts_per_hour == 1
-assert config.model is second["model"]
+assert config.model is alias.model is second["model"]
 assert config.model["name"] == "second-output"
 assert old_model["name"] == "first-output"
 assert getattr(config, "simulation settings") is second["simulation settings"]
 assert "first-only" not in second
-assert getattr(config, "first-only") is old_section and old_section["marker"] == "retained"
+assert getattr(config, "first-only") is getattr(alias, "first-only") is old_section
+assert old_section["marker"] == "retained"
 assert not hasattr(config, "ts_per_hour")
 
 assert city.CONFIG is building.CONFIG is weather.CONFIG is schedule.CONFIG is logs.CONFIG is captured
