@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_schedule_properties_share_mutable_state_with_direct_consumers():
-    properties = importlib.import_module("eureca_building.schedule_properties")
+    properties = importlib.import_module("eureca.building.schedule_properties")
+    assert importlib.import_module("eureca_building.schedule_properties") is properties
     bindings = (
         ("schedule_types", ("unit_type",), "eureca.building.schedule"),
         ("setpoint_prop", ("temperature", "limit"), "eureca.building.setpoints"),
@@ -92,6 +93,11 @@ pairs = [
         "eureca_building._auxiliary_function_for_monthly_calc",
         "eureca.building.physics._auxiliary_function_for_monthly_calc",
         "get_monthly_value_from_annual_vector",
+    ),
+    (
+        "eureca_building.schedule_properties",
+        "eureca.building.schedule_properties",
+        "schedule_types",
     ),
     ("eureca_building.schedule", "eureca.building.schedule", "Schedule"),
     ("eureca_building.units", "eureca.building.physics.units", "units"),
