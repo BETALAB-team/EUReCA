@@ -114,6 +114,7 @@ pairs = [
     ("eureca_building.systems_info", "eureca.building.system.systems_info", "systems_info"),
     ("eureca_building.solar_thermal_system", "eureca.building.system.solar_thermal_system", "SolarThermal_Collector"),
     ("eureca_building.systems", "eureca.building.system.systems", "System"),
+    ("eureca_building.building", "eureca.building.building", "Building"),
     ("eureca_ubem.systems_templates", "eureca.city.systems_templates", "load_system_templates"),
     ("eureca_ubem.envelope_types", "eureca.city.envelope_types", "EnvelopeType"),
     ("eureca_ubem.end_uses", "eureca.city.end_uses", "EndUse"),
@@ -164,6 +165,12 @@ assert pickle.loads(b"ceureca_building.setpoints\\nSetpoint\\n.") is setpoints.S
 legacy_systems = importlib.import_module("eureca_building.systems")
 canonical_systems = importlib.import_module("eureca.building.system.systems")
 assert legacy_systems.hvac_heating_systems_classes is canonical_systems.hvac_heating_systems_classes
+building = importlib.import_module("eureca.building.building")
+assert building.CONFIG is CONFIG
+assert building.System is canonical_systems.System
+assert building.hvac_heating_systems_classes is canonical_systems.hvac_heating_systems_classes
+assert building.hvac_cooling_systems_classes is canonical_systems.hvac_cooling_systems_classes
+assert importlib.import_module("eureca.city.city").Building is building.Building
 assert canonical_systems.systems_info is importlib.import_module("eureca_building.systems_info").systems_info
 assert canonical_systems.SolarThermal_Collector is importlib.import_module(
     "eureca_building.solar_thermal_system"
