@@ -1,3 +1,4 @@
+import importlib
 from pathlib import Path
 import subprocess
 import sys
@@ -6,6 +7,36 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_schedule_properties_share_mutable_state_with_direct_consumers():
+    properties = importlib.import_module("eureca_building.schedule_properties")
+    bindings = (
+        ("schedule_types", ("unit_type",), "eureca.building.schedule"),
+        ("setpoint_prop", ("temperature", "limit"), "eureca.building.setpoints"),
+        ("internal_loads_prop", ("people", "fraction_latent"), "eureca.building.occupant.internal_load"),
+        ("ventilation_prop", ("mechanical", "unit"), "eureca_building.ventilation",
+         "eureca.building.system.air_handling_unit"),
+        ("domestic_hot_water_prop", ("DHWcalc_uses", "small_drawoff", "temporal_distribution"),
+         "eureca.building.occupant.domestic_hot_water"),
+    )
+    for symbol, path, *consumer_names in bindings:
+        shared = getattr(properties, symbol)
+        views = [getattr(importlib.import_module(name), symbol) for name in consumer_names]
+        assert all(view is shared for view in views)
+        for key in path:
+            shared = shared[key]
+            views = [view[key] for view in views]
+            assert all(view is shared for view in views)
+
+        original = shared[0]
+        replacement = "compatibility fixture" if isinstance(original, str) else original + 0.125
+        try:
+            shared[0] = replacement
+            assert all(view[0] == replacement for view in views)
+        finally:
+            shared[0] = original
+        assert all(view[0] == original for view in views)
 
 
 @pytest.mark.parametrize("legacy_first", [False, True])
