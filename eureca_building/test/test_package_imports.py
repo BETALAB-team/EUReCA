@@ -62,6 +62,7 @@ pairs = [
         "eureca.building.physics._auxiliary_function_for_monthly_calc",
         "get_monthly_value_from_annual_vector",
     ),
+    ("eureca_building.schedule", "eureca.building.schedule", "Schedule"),
     ("eureca_building.units", "eureca.building.physics.units", "units"),
     ("eureca_building.fluids_properties", "eureca.building.physics.fluids_properties", "air_properties"),
     ("eureca_building._geometry_auxiliary_functions", "eureca.building.geometry.polygons", "polygon_area"),
@@ -99,6 +100,21 @@ assert monthly.CONFIG is CONFIG
 for consumer in ("building", "thermal_zone", "weather"):
     module = importlib.import_module(f"eureca_building.{consumer}")
     assert module.get_monthly_value_from_annual_vector is monthly.get_monthly_value_from_annual_vector
+
+schedule = importlib.import_module("eureca.building.schedule")
+schedule_properties = importlib.import_module("eureca_building.schedule_properties")
+assert schedule.CONFIG is CONFIG
+assert schedule.schedule_types is schedule_properties.schedule_types
+assert schedule.schedule_types["unit_type"] is schedule_properties.schedule_types["unit_type"]
+for consumer in (
+    "eureca.city.end_uses",
+    "eureca.building.occupant.domestic_hot_water",
+    "eureca.building.occupant.internal_load",
+    "eureca.building.system.air_handling_unit",
+    "eureca_building.setpoints",
+    "eureca_building.ventilation",
+):
+    assert importlib.import_module(consumer).Schedule is schedule.Schedule
 
 legacy_systems = importlib.import_module("eureca_building.systems")
 canonical_systems = importlib.import_module("eureca.building.system.systems")
