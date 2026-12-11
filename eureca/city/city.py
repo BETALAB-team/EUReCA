@@ -657,10 +657,19 @@ FriuliVeneziaGiulia, EmiliaRomagna, Umbria, Toscana, Marche, Abruzzo,
 Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
     """)
                     # TODO: Update with real values.
-                    app_nv = italian_el_loads["Tot"].loc[bd_id] * 1000 # W/kW
+                    annual_appliance_wh = italian_el_loads["Tot"].loc[bd_id] * 1000
                     app = copy.deepcopy(use.heat_gains['appliances'])
                     app.unit = "W"
-                    app.nominal_value = app_nv / (app.schedule.schedule.sum() / CONFIG.ts_per_hour) * tz.number_of_units
+                    if annual_appliance_wh == 0:
+                        app.nominal_value = 0.0
+                    else:
+                        schedule_hours = app.schedule.schedule.sum() / CONFIG.ts_per_hour
+                        if annual_appliance_wh > 0 and schedule_hours == 0:
+                            raise ValueError(
+                                f"Building {bd_id} has a positive annual appliance target "
+                                "but its appliance schedule has zero energy weight"
+                            )
+                        app.nominal_value = annual_appliance_wh / schedule_hours * tz.number_of_units
 
                     tz.add_internal_load(
                         app,
