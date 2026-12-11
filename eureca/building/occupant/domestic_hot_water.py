@@ -51,14 +51,14 @@ def dhw_calc_calculation(volume_unit, numunits):
     Parameters
     ----------
     volume_unit : float
-        Annual DHW volume per unit [m³/year].
+        Mean daily DHW volume per unit [m³/day].
     numunits : int
         Number of residential units to model.
 
     Returns
     -------
     np.ndarray
-        Hourly DHW volume demand [liters/hour], resampled to match CONFIG.time_step.
+        DHW volume in liters per configured timestep.
     """
     # The DHW calc is always run with a 5 min time step. At the end it is resapled to the CONFIG time step
     volume_unit = volume_unit * 1000 # m3 to l
@@ -68,20 +68,31 @@ def dhw_calc_calculation(volume_unit, numunits):
 
     total_consumed_volume_dw = np.zeros([365*24*time_steps_hour, numunits])
 
-    for unit in range(numunits):
+    units = range(numunits) if volume_unit != 0 else ()
+    profiles = []
+    if units:
+        for use, values in domestic_hot_water_prop["DHWcalc_uses"].items():
+            daily_volume = volume_unit * values["percentage_to_total_consumption"]
+            daily_events = np.round(daily_volume / values["mean"]).astype(int)
+            if volume_unit > 0 and daily_volume > 0 and daily_events == 0:
+                raise ValueError(
+                    f"Stochastic DHW category {use!r} has a positive target "
+                    f"({daily_volume:g} L/day per unit) but rounds to zero daily events"
+                )
+            profiles.append((values, daily_volume, daily_events))
+
+    for unit in units:
 
 
         total_days = domestic_hot_water_prop["total_days"]
 
-        consumed_volume = np.zeros([total_days, time_steps_day, len(domestic_hot_water_prop["DHWcalc_uses"].items())])
+        consumed_volume = np.zeros([total_days, time_steps_day, len(profiles)])
 
-        use_number = 0
-        for use, values in domestic_hot_water_prop["DHWcalc_uses"].items():
+        for use_number, (values, daily_vol_total_drawoff_use, daily_drawoff_on_event) in enumerate(profiles):
+            if daily_vol_total_drawoff_use == 0 and daily_drawoff_on_event == 0:
+                continue
 
             average_time_drawoff = values["average_time"]
-            # l/d split by drawoff type
-            daily_vol_total_drawoff_use = volume_unit * values["percentage_to_total_consumption"]
-            daily_drawoff_on_event = np.round(daily_vol_total_drawoff_use / values["mean"]).astype(int)
             # Maximum number of on events in a timestep for each drawoff
             # n_max_time_step_on_events = np.ceil(time_step / average_time_drawoff)
 
@@ -111,8 +122,6 @@ def dhw_calc_calculation(volume_unit, numunits):
 
             # The rescale needed because otherwise the rounding process provoke an underestimation
             consumed_volume[:, :, use_number] = consumed_volume[:, :, use_number]/(consumed_volume[:, :, use_number].sum() / 365) * daily_vol_total_drawoff_use
-
-            use_number += 1
 
         total_consumed_volume_dw[:,unit] = consumed_volume.sum(axis=2).reshape(365*24*time_steps_hour)
 
