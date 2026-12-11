@@ -212,7 +212,16 @@ Number of time steps: {CONFIG.number_of_time_steps_year}
         for day in holidays:
             day_start = day * 24 * CONFIG.ts_per_hour
             day_end = (day + 1) * 24 * CONFIG.ts_per_hour
-            annual_values[day_start:day_end] = schedule_holiday
+            holiday_slots = annual_values[day_start:day_end]
+            if (
+                day == 364
+                and day_end > len(annual_values)
+                and np.shape(schedule_holiday) == (day_end - day_start,)
+            ):
+                # The annual subhourly grid retains only the first slot of its last hour.
+                holiday_slots[:] = np.asarray(schedule_holiday)[:len(holiday_slots)]
+            else:
+                holiday_slots[:] = schedule_holiday
 
         return cls(
             name=name,
