@@ -213,17 +213,18 @@ class WeatherFile():
         # Dataframe with hourly solar radiation per each direction
         azimuth_array = np.linspace(-180, 180, self.general_data['azimuth_subdivisions'] + 1, dtype=int)[:-1]
         height_array = np.linspace(90, 0, self.general_data['height_subdivisions'] + 1, dtype=int)[:-1]
+        irradiance_inputs = _irradiance_inputs(self)
         self.hourly_data_irradiances = {}
         for az in azimuth_array:
             self.hourly_data_irradiances[az] = {}
             for h in height_array:
                 self.hourly_data_irradiances[az][h] = {}
-                POA = _get_irradiance(self, h, az)
+                POA = _get_irradiance(self, h, az, inputs=irradiance_inputs)
                 self.hourly_data_irradiances[az][h]['global'] = POA['POA'].values
                 self.hourly_data_irradiances[az][h]['direct'] = POA['POA_B'].values
                 self.hourly_data_irradiances[az][h]['AOI'] = POA['AOI'].values
         # Horizontal
-        POA = _get_irradiance(self, 0., 0.)
+        POA = _get_irradiance(self, 0., 0., inputs=irradiance_inputs)
         self.hourly_data_irradiances[0][0] = {}
         self.hourly_data_irradiances[0][0]['global'] = POA['POA'].values
         self.hourly_data_irradiances[0][0]['direct'] = POA['POA_B'].values
@@ -403,7 +404,16 @@ def _TskyCalc(T_ext, T_dp, P_, n_opaque, time_steps):
     return dT_er
 
 
-def _get_irradiance(weather_obj, surf_tilt, surf_az):
+def _irradiance_inputs(weather_obj):
+    """Compute the pvlib inputs shared by all orientations in one setup."""
+    dni_extra = pvlib.irradiance.get_extra_radiation(
+        weather_obj.hourly_data["time_index"], solar_constant=1366.1, method="spencer",
+    )
+    airmass = weather_obj._site.get_airmass(solar_position=weather_obj._solar_position)
+    return dni_extra, airmass
+
+
+def _get_irradiance(weather_obj, surf_tilt, surf_az, *, inputs=None):
     '''function from pvlib to calculate irradiance on a specific surface
     https://pvlib-python.readthedocs.io/en/stable/auto_examples/plot_ghi_transposition.html#sphx-glr-auto-examples-plot-ghi-transposition-py
 
@@ -428,12 +438,11 @@ def _get_irradiance(weather_obj, surf_tilt, surf_az):
 
     # Use pvlib function to calculate the irradiance on the surface
 
-    surf_az = surf_az
+    dni_extra, airmass = _irradiance_inputs(weather_obj) if inputs is None else inputs
     POA_irradiance = pvlib.irradiance.get_total_irradiance(
         surface_tilt=surf_tilt,
         surface_azimuth=surf_az,
-        dni_extra=pvlib.irradiance.get_extra_radiation(weather_obj.hourly_data["time_index"], solar_constant=1366.1,
-                                                       method='spencer'),
+        dni_extra=dni_extra,
         dni=weather_obj._epw_hourly_data['dni'],
         ghi=weather_obj._epw_hourly_data['ghi'],
         dhi=weather_obj._epw_hourly_data['dhi'],
@@ -441,7 +450,7 @@ def _get_irradiance(weather_obj, surf_tilt, surf_az):
         solar_azimuth=weather_obj.hourly_data["solar_position_azimuth"],
         model='isotropic',
         model_perez='allsitescomposite1990',
-        airmass=weather_obj._site.get_airmass(solar_position=weather_obj._solar_position))
+        airmass=airmass)
     AOI = pvlib.irradiance.aoi(
         surface_tilt=surf_tilt,
         surface_azimuth=surf_az,

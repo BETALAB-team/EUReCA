@@ -18,6 +18,7 @@ from eureca_building import weather
 
 
 EPW = Path(__file__).resolve().parents[1] / "example_scripts" / "ITA_Venezia-Tessera.161050_IGDG.epw"
+DENVER_EPW = EPW.with_name("USA_CO_Denver-Stapleton.724690_TMY.epw")
 WEATHER_KEYS = (
     "time_index", "wind_speed", "wind_direction", "out_air_db_temperature",
     "out_air_dp_temperature", "out_air_relative_humidity", "out_air_pressure",
@@ -153,6 +154,41 @@ def test_subhourly_irradiance_preserves_orientation_and_component_order(set_reso
     assert "surface orientation is correct" in caplog.messages[-1]
     assert list(out_of_range) == ["GHI", "POA", "POA_B", "POA_D", "AOI", "solar zenith"]
     pd.testing.assert_index_equal(out_of_range.index, data.hourly_data["time_index"])
+
+
+def test_irradiance_inputs_are_reused_only_within_one_setup(set_resolution, monkeypatch):
+    set_resolution(1)
+    venice = weather.WeatherFile(str(EPW), year=2023, irradiances_calculation=False)
+    set_resolution(2)
+    denver = weather.WeatherFile(str(DENVER_EPW), year=2022, time_steps=2, irradiances_calculation=False)
+    extra_radiation = Mock(wraps=weather.pvlib.irradiance.get_extra_radiation)
+    monkeypatch.setattr(weather.pvlib.irradiance, "get_extra_radiation", extra_radiation)
+
+    cases = (
+        (venice, (-180, -90, 0, 90), (90, 45)),
+        (denver, (-180, -120, -60, 0, 60, 120), (90, 60, 30)),
+        (venice, (-180, 0), (90,)),
+    )
+    for data, azimuths, tilts in cases:
+        data.general_data.update(azimuth_subdivisions=len(azimuths), height_subdivisions=len(tilts))
+        extra_radiation.reset_mock()
+        with monkeypatch.context() as setup:
+            airmass = Mock(wraps=data._site.get_airmass)
+            setup.setattr(data._site, "get_airmass", airmass)
+            data.irradiances_calculation()
+            assert extra_radiation.call_count == airmass.call_count == 1
+            pd.testing.assert_index_equal(extra_radiation.call_args.args[0], data.hourly_data["time_index"])
+            assert airmass.call_args.kwargs["solar_position"] is data._solar_position
+
+        irradiance = data.hourly_data_irradiances
+        assert tuple(irradiance) == azimuths
+        for azimuth, orientations in irradiance.items():
+            assert tuple(orientations) == (tilts + (0,) if azimuth == 0 else tilts)
+            for tilt, components in orientations.items():
+                # Direct calls recompute the inputs for each individual orientation.
+                reference = weather._get_irradiance(data, tilt, azimuth)
+                for component, field in (("global", "POA"), ("direct", "POA_B"), ("AOI", "AOI")):
+                    np.testing.assert_array_equal(components[component], reference[field].to_numpy())
 
 
 def test_pvgis_uses_offline_epw_payload(set_resolution, monkeypatch):
