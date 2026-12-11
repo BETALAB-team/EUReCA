@@ -54,6 +54,8 @@ class City():
                  building_model = CONFIG.building_energy_model,
                  shading_calculation = CONFIG.do_solar_shading_calculation,
                  systems_templates_file = None,
+                 *,
+                 _validate_calendar_grid=False,
                  ):
         """Initializes the City object by loading data and preparing the simulation environment.
 
@@ -83,7 +85,8 @@ class City():
             irradiances_calculation = True,
             azimuth_subdivisions = CONFIG.azimuth_subdivisions,
             height_subdivisions = CONFIG.height_subdivisions,
-            urban_shading_tol = CONFIG.urban_shading_tolerances
+            urban_shading_tol = CONFIG.urban_shading_tolerances,
+            _simulation_grid = CONFIG if _validate_calendar_grid else None,
         )
 
         # Loading Envelope and Schedule Data

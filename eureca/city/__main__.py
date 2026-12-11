@@ -49,6 +49,7 @@ def main(argv=None):
         shading_calculation=True,
         building_model="1C",
         output_folder=str(output_dir),
+        _validate_calendar_grid=True,
     )
     city.simulate(output_type="csv")
 

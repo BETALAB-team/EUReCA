@@ -44,6 +44,50 @@ def _resample_epw_weather(hourly_weather, time_steps):
     return pd.concat([continuous_values, wind_direction, backfilled_values], axis=1)
 
 
+def _validate_simulation_grid(index, config):
+    """Check positional weather coverage for the district launcher's run."""
+    local_index = index.tz_localize(None)
+    if local_index.hasnans or not local_index.is_unique or not local_index.is_monotonic_increasing:
+        raise ValueError("Simulation calendar grid requires ordered, unique weather timestamps")
+
+    start = config.start_time_step
+    stop = config.final_time_step
+    schedule_length = config.number_of_time_steps_year
+    warmup_start = start - 50 * (stop - start) // 365
+    if not (0 <= start < stop <= min(len(local_index), schedule_length)) or (
+        warmup_start < -min(len(local_index), schedule_length)
+    ):
+        raise ValueError(
+            f"Simulation calendar grid cannot cover slots [{warmup_start}, {stop}): "
+            f"{len(local_index)} weather samples and {schedule_length} schedule slots"
+        )
+    if len(local_index) != schedule_length:
+        raise ValueError(
+            f"Simulation calendar grid has {len(local_index)} weather samples "
+            f"and {schedule_length} schedule slots"
+        )
+
+    step = pd.Timedelta(seconds=config.time_step)
+    expected = pd.date_range(config.start_date, periods=stop - start, freq=step)
+    _require_matching_timestamps(expected, local_index[start:stop], start)
+
+    # Negative warm-up positions use the end of the same annual arrays.
+    warmup_positions = np.arange(warmup_start, start) % schedule_length
+    january_first = pd.Timestamp(year=config.start_date.year, month=1, day=1)
+    expected_warmup = january_first + warmup_positions * step
+    _require_matching_timestamps(expected_warmup, local_index.take(warmup_positions), warmup_start)
+
+
+def _require_matching_timestamps(expected, observed, start_slot):
+    mismatches = np.flatnonzero(expected != observed)
+    if mismatches.size:
+        first = mismatches[0]
+        raise ValueError(
+            f"Simulation calendar grid mismatch at slot {start_slot + first}: "
+            f"expected {expected[first]}; weather has {observed[first]}"
+        )
+
+
 class WeatherFile():
     """Weather series, site information, and statistics from an EPW file."""
 
@@ -55,7 +99,9 @@ class WeatherFile():
                  azimuth_subdivisions: int = 8,
                  height_subdivisions: int = 3,
                  urban_shading_tol=[80., 100., 80.],
-                 replacing_data = None 
+                 replacing_data = None,
+                 *,
+                 _simulation_grid = None,
                  ):
         '''Load EPW weather data at the requested simulation time step.
 
@@ -113,6 +159,9 @@ class WeatherFile():
                
         if time_steps > 1:
             self._epw_hourly_data = _resample_epw_weather(epw[0], time_steps)
+
+        if _simulation_grid is not None:
+            _validate_simulation_grid(self._epw_hourly_data.index, _simulation_grid)
 
         # Weather Data and Average temperature difference between Text and Tsky
         self.hourly_data = {}
