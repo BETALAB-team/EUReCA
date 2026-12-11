@@ -858,8 +858,9 @@ Thermal zone {self.name} 2C params:
 
         T_ext = weather.hourly_data['out_air_db_temperature']
         theta_eq = np.zeros([len(T_ext), len(self._surface_list)])
-        delta_theta_eq_lw = np.zeros([len(T_ext), len(self._surface_list)])
-        delta_theta_eq_kw = np.zeros([len(T_ext), len(self._surface_list)])
+        # These deltas are overwritten and consumed one surface at a time.
+        delta_theta_eq_lw = np.zeros(len(T_ext))
+        delta_theta_eq_kw = np.zeros(len(T_ext))
         theta_eq_w = np.zeros([len(T_ext), len(self._surface_list)])
         Q_il_str_A_iw = 0
         Q_il_str_A_aw = 0
@@ -886,13 +887,13 @@ Thermal zone {self.name} 2C params:
                 BRV = irradiance['direct']
                 TRV = irradiance['global']
                 # Delta T long wave
-                delta_theta_eq_lw[:, i] = ((theta_erd - T_ext) * (1 - phi) +
-                                           (theta_atm - T_ext) * phi) * alpha_str_lw * 0.9 / (0.93 * alpha_a)
-                delta_theta_eq_kw[:, i] = (BRV * F_sh_urban_shading + (TRV - BRV)) * surface.construction.ext_absorptance / alpha_a
-                theta_eq[:, i] = (T_ext + delta_theta_eq_lw[:, i] + delta_theta_eq_kw[:, i]) * \
+                delta_theta_eq_lw[:] = ((theta_erd - T_ext) * (1 - phi) +
+                                        (theta_atm - T_ext) * phi) * alpha_str_lw * 0.9 / (0.93 * alpha_a)
+                delta_theta_eq_kw[:] = (BRV * F_sh_urban_shading + (TRV - BRV)) * surface.construction.ext_absorptance / alpha_a
+                theta_eq[:, i] = (T_ext + delta_theta_eq_lw[:] + delta_theta_eq_kw[:]) * \
                                  surface.construction._u_value * surface._opaque_area / self.UA_tot
                 if hasattr(surface, 'window'):
-                    theta_eq_w[:, i] = (T_ext + delta_theta_eq_lw[:, i]) * \
+                    theta_eq_w[:, i] = (T_ext + delta_theta_eq_lw[:]) * \
                                        surface.window.u_value * surface._glazed_area / self.UA_tot
                     frame_factor = 1 - surface.window._frame_factor
                     F_sh = surface.window._shading_coef_ext
