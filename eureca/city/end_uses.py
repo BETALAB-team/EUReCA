@@ -270,7 +270,12 @@ class EndUse:
         scalar_data = {}
         try:
             scalar_data['conFrac'] = float(scalar_df_from_excel.loc[name]['System Convective Fraction'])
-            scalar_data['AHUHUM'] = bool(scalar_df_from_excel.loc[name]['AHU humidity control'])
+            humidity_control = scalar_df_from_excel.loc[name]['AHU humidity control']
+            if isinstance(humidity_control, str):
+                literal = humidity_control.strip().casefold()
+                if literal in ("true", "false"):
+                    humidity_control = literal == "true"
+            scalar_data['AHUHUM'] = bool(humidity_control)
             scalar_data['sensRec'] = float(scalar_df_from_excel.loc[name]['AHU sensible heat recovery'])
             scalar_data['latRec'] = float(scalar_df_from_excel.loc[name]['AHU latent heat recovery'])
             scalar_data['outdoorAirRatio'] = float(scalar_df_from_excel.loc[name]['Outdoor Air Ratio'])
