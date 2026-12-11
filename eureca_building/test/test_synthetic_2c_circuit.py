@@ -7,6 +7,7 @@ VDI 6007, envelope parameter derivation, or HVAC dispatch.
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from numpy.testing import assert_allclose
 
 from eureca.building import thermal_zone
@@ -55,7 +56,7 @@ def _forcing(boundaries, gains):
     ))
 
 
-def _eureca_trace(monkeypatch, timestep, boundaries, gains, initial_mass):
+def _circuit_zone(monkeypatch, timestep):
     # EUReCA represents the room triangle with an algebraic star node.
     outer_air, air_inner, inner_outer = ROOM_CONDUCTANCES
     triangle_r = 1 / np.array([outer_air, air_inner, inner_outer])
@@ -65,9 +66,14 @@ def _eureca_trace(monkeypatch, timestep, boundaries, gains, initial_mass):
     zone.R1IW = INTERIOR_RESISTANCE
     zone.RalphaStarAW, zone.RalphaStarIL, zone.RalphaStarIW = outer_r, air_r, inner_r
     zone.C1AW, zone.C1IW = CAPACITIES
+    monkeypatch.setattr(thermal_zone, "CONFIG", SimpleNamespace(time_step=timestep))
+    return zone
+
+
+def _eureca_trace(monkeypatch, timestep, boundaries, gains, initial_mass):
+    zone = _circuit_zone(monkeypatch, timestep)
     zone._air_thermal_capacity = 0.0
     zone.Ta0, zone.Tm0 = 0.0, initial_mass
-    monkeypatch.setattr(thermal_zone, "CONFIG", SimpleNamespace(time_step=timestep))
 
     nodes = []
     for (equivalent_outdoor, supply, outdoor), heat_gains in zip(boundaries, gains):
@@ -193,3 +199,45 @@ def test_synthetic_steady_state_matches_series_parallel_heat_loss(monkeypatch):
     assert_allclose(
         temperatures[0], [outer_mass, outer_surface, air, inner, inner], rtol=0, atol=1e-7,
     )
+
+
+@pytest.mark.parametrize("timestep", [3600, 1800, 900])
+@pytest.mark.parametrize("convective_fraction", [0.0, 0.5, 1.0])
+def test_2c_temperature_setpoint_recovers_signed_emitter_power(monkeypatch, timestep, convective_fraction):
+    """Prescribe the air temperature produced by a known emitter load on the independent circuit."""
+    zone = _circuit_zone(monkeypatch, timestep)
+    zone._air_thermal_capacity = 108_000.0  # J/K
+    zone.Ta0, zone.Tm0 = 19.5, (18.0, 23.0)
+    equivalent_outdoor, supply, outdoor = 11.0, 17.0, 6.0
+    gains = (140.0, 45.0, 80.0)
+    radiant_share = (1 - convective_fraction) / 2
+    distribution = np.array([0.0, radiant_share, convective_fraction, radiant_share, 0.0])
+
+    # The five-node physical circuit has no algebraic star node. Solve its
+    # backward-Euler balance with known power to obtain the thermostat target.
+    capacity = np.array([CAPACITIES[0], 0.0, zone._air_thermal_capacity, 0.0, CAPACITIES[1]])
+    initial = np.array([zone.Tm0[0], 0.0, zone.Ta0, 0.0, zone.Tm0[1]])
+    balance = _nodal_conductance() + np.diag(capacity / timestep)
+    source = _forcing([(equivalent_outdoor, supply, outdoor)], [gains])[0]
+
+    for delivered_power in (640.0, -430.0, 0.0):
+        expected = np.linalg.solve(
+            balance, source + capacity / timestep * initial + distribution * delivered_power,
+        )
+        result = zone.sensible_balance_2C(
+            "Tset", VENTILATION, outdoor, equivalent_outdoor, supply, gains,
+            sigma=(radiant_share, radiant_share, convective_fraction), T_set=expected[AIR],
+        )
+        nodes = result[[0, 1, 3, 5, 6]]
+        thermostat_power = result[4]
+        assert_allclose(thermostat_power, delivered_power, rtol=0, atol=1e-8)
+        assert_allclose(nodes, expected, rtol=0, atol=1e-10)
+
+        # Internal exchanges cancel in the total balance. Count storage in
+        # both fabric masses and the air, and both ventilation boundary fluxes.
+        boundary_power = (
+            (equivalent_outdoor - nodes[OUTER_MASS]) / EXTERIOR_RESISTANCES[0]
+            + VENTILATION[0] * (supply - nodes[AIR]) + VENTILATION[1] * (outdoor - nodes[AIR])
+        )
+        storage_power = capacity @ (nodes - initial) / timestep
+        assert_allclose(storage_power, thermostat_power + sum(gains) + boundary_power, rtol=0, atol=1e-8)
