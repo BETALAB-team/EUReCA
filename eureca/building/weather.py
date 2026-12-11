@@ -263,17 +263,19 @@ class WeatherFile():
         azimuth_array = np.linspace(-180, 180, self.general_data['azimuth_subdivisions'] + 1, dtype=int)[:-1]
         height_array = np.linspace(90, 0, self.general_data['height_subdivisions'] + 1, dtype=int)[:-1]
         irradiance_inputs = _irradiance_inputs(self)
+        # Keep only these three columns alive for each orientation.
+        stored_columns = ["POA", "POA_B", "AOI"]
         self.hourly_data_irradiances = {}
         for az in azimuth_array:
             self.hourly_data_irradiances[az] = {}
             for h in height_array:
                 self.hourly_data_irradiances[az][h] = {}
-                POA = _get_irradiance(self, h, az, inputs=irradiance_inputs)
+                POA = _get_irradiance(self, h, az, inputs=irradiance_inputs)[stored_columns]
                 self.hourly_data_irradiances[az][h]['global'] = POA['POA'].values
                 self.hourly_data_irradiances[az][h]['direct'] = POA['POA_B'].values
                 self.hourly_data_irradiances[az][h]['AOI'] = POA['AOI'].values
         # Horizontal
-        POA = _get_irradiance(self, 0., 0., inputs=irradiance_inputs)
+        POA = _get_irradiance(self, 0., 0., inputs=irradiance_inputs)[stored_columns]
         self.hourly_data_irradiances[0][0] = {}
         self.hourly_data_irradiances[0][0]['global'] = POA['POA'].values
         self.hourly_data_irradiances[0][0]['direct'] = POA['POA_B'].values
