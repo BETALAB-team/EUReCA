@@ -525,6 +525,9 @@ class AirHandlingUnit(_BaseAirHandlingUnit):
                     self.x_as = self.x_ph
                     self.x_sup = self.x_as
                     self.T_as = (self.h_as - self.r_0*self.x_as)/(self.cp_air+self.cpv*self.x_as)
+                elif self.h_ph == self.h_mix:
+                    # Bypassing the preheater can leave the humidifier outlet above its dew point.
+                    self.T_as = (self.h_as - self.r_0*self.x_as)/(self.cp_air+self.cpv*self.x_as)
                 
                 
                 # Controlling T_sup > T_as
@@ -727,23 +730,20 @@ class AirHandlingUnit(_BaseAirHandlingUnit):
                         self.x_sup= self.x_mix
                         self.h_sup = self.cp_air*self.T_sup+(self.r_0+self.cpv*self.T_sup)*self.x_sup
 
-                # Pre-Heater
-                self.preh_deu_Dem = 0.
-                self.preh_deu_Dem_sens = 0.
-                self.preh_deu_Dem_lat = 0.
-                # Adiabatic Saturator
+                # The cooling coil removes the full air-side enthalpy change.
+                # Use the same reference latent heat as humidity-controlled cooling.
+                self.AHU_demand = m_vent * (self.h_sup - self.h_mix)
+                self.AHU_demand_lat = m_vent * self.r_0 * (self.x_sup - self.x_mix)
+                self.AHU_demand_sens = self.AHU_demand - self.AHU_demand_lat
+                self.preh_deu_Dem = self.AHU_demand
+                self.preh_deu_Dem_sens = self.AHU_demand_sens
+                self.preh_deu_Dem_lat = self.AHU_demand_lat
                 self.sat_Dem = 0.
                 self.sat_Dem_lat = 0.
                 self.sat_Dem_sens = 0.
-                # Post-Heater
-                self.posth_Dem = m_vent * self.cp_air * (self.T_sup - self.T_as)
-                self.posth_Dem_sens = m_vent * self.cp_air * (self.T_sup - self.T_as)
+                self.posth_Dem = 0.
+                self.posth_Dem_sens = 0.
                 self.posth_Dem_lat = 0.
-                
-                #  Batteries Demand [kW]
-                self.AHU_demand = m_vent*(self.h_sup - self.h_mix)
-                self.AHU_demand_sens = self.AHU_demand
-                self.AHU_demand_lat = 0
 
                 # Conditions for chart
                 self._chart_T_hr,       self._chart_x_hr =          self.T_hr, self.x_hr
