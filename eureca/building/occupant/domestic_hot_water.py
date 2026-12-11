@@ -118,7 +118,7 @@ def dhw_calc_calculation(volume_unit, numunits):
             volume_use[volume_use < 0] = 0.
 
             for ts in range(daily_drawoff_on_event):
-                consumed_volume[np.arange(total_days), temporal_dist_year[:, ts], use_number] = volume_use[:, ts]
+                consumed_volume[np.arange(total_days), temporal_dist_year[:, ts], use_number] += volume_use[:, ts]
 
             # The rescale needed because otherwise the rounding process provoke an underestimation
             consumed_volume[:, :, use_number] = consumed_volume[:, :, use_number]/(consumed_volume[:, :, use_number].sum() / 365) * daily_vol_total_drawoff_use
