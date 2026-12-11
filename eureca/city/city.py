@@ -919,11 +919,8 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                                                                     + results["Cooling system electric consumption [kWh]"].iloc[:,0] \
                                                                     + results["Appliances electric consumption [kWh]"].iloc[:,0] \
                                                                     + results['AHU electric consumption [kWh]'].iloc[:,0])/1000* CONFIG.ts_per_hour
-            district_hourly_results["TZ sensible load [kW]"] += results["TZ sensible load [kW]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["TZ latent load [kW]"] += results["TZ latent load [kW]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["TZ AHU pre heater load [kW]"] += results["TZ AHU pre heater load [kW]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["TZ AHU post heater load [kW]"] += results["TZ AHU post heater load [kW]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["TZ DHW demand [kW]"] += results["TZ DHW demand [kW]"].iloc[:,0:1].sum(axis = 1)
+            for metric in demand.columns.get_level_values(0).unique():
+                district_hourly_results[metric] += demand[metric].sum(axis=1)
             district_hourly_results["Net PV production to grid [MW]"] +=  CONFIG.ts_per_hour*results["Given to Grid [kWh]"].iloc[:,0]/1000
             district_hourly_results["Total Primary Energy [MW]"] +=  CONFIG.ts_per_hour* results["Primary Energy [kWh]"].iloc[:,0]/1000
             district_hourly_results["Non-Renewable Primary Energy [MW]"] +=  CONFIG.ts_per_hour* results["Primary Non-Renewable Energy [kWh]"].iloc[:,0]/1000
