@@ -131,15 +131,15 @@ def test_multizone_dispatch_and_result_assembly(configured_building):
         ("Zed", 1, "1C", weather, 17.0, 0.0115), ("Alpha", 1, "1C", weather, 16.0, 0.0115),
         ("Zed", 2, "1C", weather, 19.0, 0.0125), ("Alpha", 2, "1C", weather, 17.0, 0.0125),
     ]
-    # The current dispatch adds each zone's latent load twice.
+    # Keep opposite-signed zone loads on their respective equipment.
     assert heater.calls == [
-        (1275.0, 300.0, weather, 0, 16.5, 0.625),
-        (950.0, 450.0, weather, 1, 18.0, 0.625),
+        (1175.0, 300.0, weather, 0, 16.5, 0.625),
+        (900.0, 450.0, weather, 1, 18.0, 0.625),
         (0.0, 0.0, weather, 2, 19.5, 0.625),
     ]
     assert cooler.calls == [
-        (-300.0, weather, 0, 16.5, 0.625),
-        (-352.0, weather, 1, 18.0, 0.625),
+        (-270.0, weather, 0, 16.5, 0.625),
+        (-332.0, weather, 1, 18.0, 0.625),
         (0.0, weather, 2, 19.5, 0.625),
     ]
 
@@ -169,12 +169,12 @@ def test_multizone_dispatch_and_result_assembly(configured_building):
     np.testing.assert_allclose(frame["TZ DHW demand [kW]"], [[0.1, 0.2], [0.15, 0.3], [0, 0]])
     np.testing.assert_allclose(frame["TZ DHW volume flow rate [L/s]"], [[0.1, 0.3], [0.2, 0.4], [0, 0]])
     for metric, expected in {
-        "Heating system electric consumption [kWh]": [1.275, 0.95, 0.0],
-        "Cooling system electric consumption [kWh]": [0.3, 0.352, 0.0],
+        "Heating system electric consumption [kWh]": [1.175, 0.9, 0.0],
+        "Cooling system electric consumption [kWh]": [0.27, 0.332, 0.0],
         "Appliances electric consumption [kWh]": [0.4, 0.4, 0.3],
         "AHU electric consumption [kWh]": [0.04, 0.06, 0.0],
-        "Electric consumption [kWh]": [2.015, 1.762, 0.3],
-        "Taken from the Gird [kWh]": [2.015, 1.762, 0.3],
+        "Electric consumption [kWh]": [1.885, 1.692, 0.3],
+        "Taken from the Gird [kWh]": [1.885, 1.692, 0.3],
     }.items():
         np.testing.assert_allclose(frame[metric, "Bd fixture"], expected)
 

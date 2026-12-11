@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 
 from eureca.building import thermal_zone
+from eureca.building.system import systems
+from eureca_building.test.test_building_compatibility import configured_building
 from eureca_building.test.test_thermal_zone_state import zone_inputs
 
 
@@ -42,3 +44,43 @@ def test_natural_ventilation_report_units(zone_inputs, model):
     np.testing.assert_allclose(airflow["vol/h"][:2], [1.5, 0.0], rtol=1e-14)
     np.testing.assert_array_equal(airflow["kg/s"][:2], [0.024, 0.0])
     np.testing.assert_array_equal(zone.nat_vent_air_flow_rate[:2], airflow["kg/s"][:2])
+
+
+@pytest.mark.parametrize(
+    "latent, heating, cooling",
+    [((100, 50), 150, 0), ((-20, -30), 0, -50), ((100, -30), 100, -30), ((0, 0), 0, 0)],
+)
+def test_building_dispatch_counts_latent_load_once(configured_building, latent, heating, cooling):
+    building, zones, _, weather = configured_building
+
+    def zone_solver(zone, load):
+        original = zone.solve_timestep
+
+        def solve(*args, **kwargs):
+            original(*args, **kwargs)
+            zone.latent_zone_load = load
+            zone.sensible_zone_load = 0.0
+            zone.air_handling_unit.preh_deu_Dem = 0.0
+            zone.air_handling_unit.posth_Dem = 0.0
+
+        return solve
+
+    for zone, load in zip(zones, latent):
+        zone.solve_timestep = zone_solver(zone, load)
+    building.solve_timestep(0, weather)
+    assert building.heating_system.calls == [(heating, 300.0, weather, 0, 16.5, 0.625)]
+    assert building.cooling_system.calls == [(cooling, weather, 0, 16.5, 0.625)]
+
+
+def test_fixed_efficiency_cooling_uses_timestep_energy(configured_building, monkeypatch):
+    building, _, _, weather = configured_building
+    monkeypatch.setattr(systems, "CONFIG", SimpleNamespace(ts_per_hour=4))
+    cooler = systems.Cooling_EN15316(cooling_system_key="A-A split")
+    cooler.total_efficiency = 3.0
+    building.cooling_system = cooler
+
+    building.solve_timestep(0, weather)
+
+    # 270 W cooling for 15 minutes at efficiency 3 requires 22.5 Wh.
+    # Double-counting the 30 W latent component would require 25 Wh.
+    assert cooler.electric_consumption == 22.5

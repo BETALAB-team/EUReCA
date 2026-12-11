@@ -236,12 +236,7 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
                 cool_load += tz.air_handling_unit.preh_deu_Dem
             heat_load += tz.air_handling_unit.posth_Dem
 
-            # For the moment not latent
-            if tz.latent_zone_load > 0.:
-                heat_load += tz.latent_zone_load
-            else:
-                cool_load += tz.latent_zone_load
-
+            # Route each zone's latent load by sign before aggregating.
             if tz.latent_zone_load > 0.:
                 heat_load += tz.latent_zone_load
             else:
