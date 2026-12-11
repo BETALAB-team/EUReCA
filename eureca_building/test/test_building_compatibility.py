@@ -182,6 +182,40 @@ def test_multizone_dispatch_and_result_assembly(configured_building):
     pd.testing.assert_frame_equal(replay, frame, check_exact=True)
 
 
+@pytest.mark.parametrize("steps_per_hour", [1, 2, 4], ids=["hourly", "half-hourly", "quarter-hourly"])
+def test_dhw_charging_rate_uses_the_current_reporting_interval(configured_building, steps_per_hour):
+    instance, _, _, weather = configured_building
+    config = building.CONFIG
+    config.ts_per_hour = steps_per_hour
+    config.time_step = 3600 // steps_per_hour
+    config.start_time_step = 1
+    config.number_of_time_steps = 2
+    heater = instance.heating_system
+    solve = heater.solve_system
+    slot_hours = config.time_step / 3600
+    # Distinct warm-up and reporting powers make a one-slot shift visible.
+    charge_watts = [8000.0, 3000.0, 0.0]
+
+    def solve_with_charge(load, dhw, weather, step, temperature, humidity):
+        solve(load, dhw, weather, step, temperature, humidity)
+        heater.dhw_capacity_to_tank = charge_watts[step] * slot_hours
+        heater.solar_gain_out = 100.0
+
+    heater.solve_system = solve_with_charge
+    frame = instance.simulate(weather, t_start=1, t_stop=3, preprocessing_ts=1)
+
+    assert [call[3] for call in heater.calls] == [0, 1, 2]
+    pd.testing.assert_index_equal(
+        frame.index, pd.date_range(config.start_date, periods=2, freq=f"{config.time_step}s")
+    )
+    rate = frame["DHW tank charging rate [kW]", "Bd fixture"].to_numpy()
+    energy = frame["Non-Renewable DHW [kWh]", "Bd fixture"].to_numpy()
+    np.testing.assert_array_equal(rate, [3.0, 0.0])
+    np.testing.assert_array_equal(energy, [3.0 * slot_hours, 0.0])
+    np.testing.assert_array_equal(rate * slot_hours, energy)
+    np.testing.assert_array_equal(frame["Solar Thermal Production [kWh]", "Bd fixture"], [0.1, 0.1])
+
+
 def test_empty_and_invalid_building_inputs(configured_building):
     _, zones, _, weather = configured_building
     with pytest.raises(TypeError, match="non ThermalZone object"):

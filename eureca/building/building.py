@@ -384,7 +384,9 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
             results['DHW tank charging mode [-]'][t - t_start, 0] = self.heating_system.charging_mode
             results['DHW tank charge [-]'][t - t_start, 0] = self.heating_system.dhw_tank_current_charge_perc
             results['DHW tank charge [kWh]'][t - t_start, 0] = self.heating_system.dhw_tank_current_charge/1000
-            results['Non-Renewable DHW [kWh]'][t - t_start,0] = self.heating_system.dhw_capacity_to_tank/1000
+            tank_charge_kwh = self.heating_system.dhw_capacity_to_tank / 1000
+            results['Non-Renewable DHW [kWh]'][t - t_start, 0] = tank_charge_kwh
+            results['DHW tank charging rate [kW]'][t - t_start, 0] = tank_charge_kwh * CONFIG.ts_per_hour
             try:
                 results['Solar Thermal Production [kWh]'][t - t_start,0] = self.heating_system.solar_gain_out/1000
             except AttributeError:
