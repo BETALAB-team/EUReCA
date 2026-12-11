@@ -448,11 +448,9 @@ def _get_irradiance(weather_obj, surf_tilt, surf_az):
         solar_zenith=weather_obj.hourly_data["solar_position_apparent_zenith"],
         solar_azimuth=weather_obj.hourly_data["solar_position_azimuth"])
 
-    # Cleaning AOI vector
-
-    for i in range(len(AOI)):
-        if AOI[i] > 90 or weather_obj.hourly_data["solar_position_apparent_zenith"][i] > 90:
-            AOI[i] = 90
+    # Back-facing surfaces and the night sky use a 90 degree incidence angle.
+    solar_zenith = weather_obj.hourly_data["solar_position_apparent_zenith"]
+    AOI[(AOI > 90) | (solar_zenith > 90)] = 90
 
     return pd.DataFrame({'GHI': weather_obj._epw_hourly_data['ghi'],
                          'POA': POA_irradiance['poa_global'],
