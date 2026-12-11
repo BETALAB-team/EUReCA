@@ -413,7 +413,7 @@ class CondensingBoiler(System):
          '''
 
         self.dhw_tank_solver(dhw_flow, weather,t)
-        heat_flow += self.dhw_capacity_to_tank
+        heat_flow += self.dhw_capacity_to_tank * CONFIG.ts_per_hour  # Wh per step to W
 
         # Corrected efficiency and losses at nominal power
         self.eta_gn_Pn_cor = self.system_info['eta_nom [%]'][self.ID] + \
@@ -585,7 +585,7 @@ class TraditionalBoiler(System):
         '''
 
         self.dhw_tank_solver(dhw_flow, weather,t)
-        heat_flow += self.dhw_capacity_to_tank
+        heat_flow += self.dhw_capacity_to_tank * CONFIG.ts_per_hour
 
         # Corrected efficiency and losses at nominal power
         self.eta_gn_Pn_cor = self.system_info['eta_nom [%]'][self.ID] + \
@@ -1292,7 +1292,7 @@ class Heating_EN15316(System):
 
 
         self.dhw_tank_solver(dhw_flow, weather,t)
-        heat_flow += self.dhw_capacity_to_tank
+        heat_flow += self.dhw_capacity_to_tank * CONFIG.ts_per_hour
 
         total_energy = heat_flow / self.total_efficiency
 
@@ -1548,7 +1548,7 @@ class HP_Staffell(System):
         '''
 
         self.dhw_tank_solver(dhw_flow, weather, t)
-        heat_flow += self.dhw_capacity_to_tank
+        heat_flow += self.dhw_capacity_to_tank * CONFIG.ts_per_hour
 
         T_source = {
             "A-W HP Staffel": weather.hourly_data["out_air_db_temperature"][t],
@@ -1727,7 +1727,7 @@ class HeatingFromParams(System):
         self.dhw_tank_solver(dhw_flow, weather, t)
 
         total_energy = heat_flow / self.total_efficiency
-        dhw_total_energy = self.dhw_capacity_to_tank / self.dhw_total_efficiency
+        dhw_energy_wh = self.dhw_capacity_to_tank / self.dhw_total_efficiency
 
         if "Oil" in self.fuel_type:
             self.oil_consumption = total_energy / CONFIG.ts_per_hour / fuels_pci["Oil"]
@@ -1749,23 +1749,23 @@ class HeatingFromParams(System):
             self.DH_consumption = total_energy / CONFIG.ts_per_hour
 
         if "Oil" in self.dhw_fuel_type:
-            self.oil_consumption += dhw_total_energy / CONFIG.ts_per_hour / fuels_pci["Oil"]
+            self.oil_consumption += dhw_energy_wh / fuels_pci["Oil"]
         elif "Gasoline" in self.dhw_fuel_type:
-            self.gasoline_consumption += dhw_total_energy / CONFIG.ts_per_hour / fuels_pci["Gasoline"]
+            self.gasoline_consumption += dhw_energy_wh / fuels_pci["Gasoline"]
         elif "Coal" in self.dhw_fuel_type:
-            self.coal_consumption += dhw_total_energy / CONFIG.ts_per_hour / fuels_pci["Coal"]
+            self.coal_consumption += dhw_energy_wh / fuels_pci["Coal"]
         elif "LPG" in self.dhw_fuel_type:
-            self.lpg_consumption += dhw_total_energy / CONFIG.ts_per_hour / fuels_pci["LPG"]
+            self.lpg_consumption += dhw_energy_wh / fuels_pci["LPG"]
         elif "Natural" in self.dhw_fuel_type and "Gas" in self.dhw_fuel_type:
-            self.gas_consumption += dhw_total_energy / CONFIG.ts_per_hour / fuels_pci["Natural Gas"]
+            self.gas_consumption += dhw_energy_wh / fuels_pci["Natural Gas"]
         elif "Wood" in self.dhw_fuel_type:
-            self.wood_consumption += dhw_total_energy / CONFIG.ts_per_hour / fuels_pci["Wood"]
+            self.wood_consumption += dhw_energy_wh / fuels_pci["Wood"]
         elif "Wood" in self.dhw_fuel_type:
-            self.pellet_consumption += dhw_total_energy / CONFIG.ts_per_hour / fuels_pci["Pellets"]
+            self.pellet_consumption += dhw_energy_wh / fuels_pci["Pellets"]
         elif "Electric" in self.dhw_fuel_type:
-            self.electric_consumption += dhw_total_energy / CONFIG.ts_per_hour / self.dhw_COP
+            self.electric_consumption += dhw_energy_wh / self.dhw_COP
         elif "DH" in self.dhw_fuel_type:
-            self.DH_consumption += dhw_total_energy / CONFIG.ts_per_hour
+            self.DH_consumption += dhw_energy_wh
 
     def solve_quasi_steady_state(self, heat_flow, dhw_flow):
         '''This method allows to calculate the system power for each month
