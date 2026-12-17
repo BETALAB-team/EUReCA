@@ -22,6 +22,9 @@ dependencies = [
         "shapely",
         "geopandas",
         "cjio",
+        "tqdm",
+        "reportlab",
+        "matplotlib",
     ]
 
 description = "Package to simulate urban building energy performace with lumped capacitance models"
@@ -35,7 +38,6 @@ classifiers = [
 
 [project.optional-dependencies]
 dev = [
-    "matplotlib",
     "setuptools",
     "pytest",
 ]
@@ -45,6 +47,13 @@ Homepage = 'https://github.com/BETALAB-team/EUReCA'
 
 [tool.setuptools]
 packages  = [
+"eureca",
+"eureca.building",
+"eureca.building.geometry",
+"eureca.building.occupant",
+"eureca.building.physics",
+"eureca.building.system",
+"eureca.city",
 "eureca_building",
 "eureca_ubem",
 ]

@@ -102,7 +102,7 @@ def generate_summary_pdf(output_path, scenario_dict, summary_dict):
              f"{summary['primary_energy_nren_max']:.2f}",
              f"{summary['primary_energy_nren_min']:.2f}",
              f"{summary['primary_energy_nren_std']:.2f}"],
-            ["CO₂ Emission (tons)",
+            ["CO2, scopes 1-3 (tonnes)",
              f"{summary['co2_emission_mean']:.2f}",
              f"{summary['co2_emission_max']:.2f}",
              f"{summary['co2_emission_min']:.2f}",
@@ -126,7 +126,7 @@ def generate_summary_pdf(output_path, scenario_dict, summary_dict):
         # Inline scatter plots
         cost = summary['cost']
         scatter_y_list = [
-            ("CO₂ Emissions (tons)", summary['co2_emission'], "CO₂ vs Cost"),
+            ("CO2, scopes 1-3 (tonnes)", summary['co2_emission'], "CO₂ vs Cost"),
             ("Primary Energy (kWh)", summary['primary_energy'], "Primary Energy vs Cost"),
             ("Non-Renewable PE (kWh)", summary['primary_energy_nren'], "PE_nren vs Cost")
         ]

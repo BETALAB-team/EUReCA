@@ -34,13 +34,13 @@ pip install git+https://github.com/BETALAB-team/EUReCA@v1.0.0-beta
 ## Preparing and run a simulation
 ### Input files
 
-The [eureca_ubem/Input](https://github.com/BETALAB-team/EUReCA/tree/main/eureca_ubem/Input) folder has some examples files to run the simulation. 
+The [five-building example](examples/district/inputs) contains a complete set of simulation inputs.
 To simulate cities energy consumption in EUReCA, some input files must be prepared:
  - A `weather_data.epw` weather file. These files are available at the [EnergyPlus](https://www.energyplus.net/weather) website.
  - A `EnvelopeTypes.xlsx` spreadsheet. It includes the thermo-physic properties of building envelopes. An example is available in the `materials_and_construction_test.xlsx`
  - A `Schedules.xlsx` spreadsheet. It includes the operational schedules of occupancy, appliances, temperature, humidity setpoints, HVAC usage for different end-uses. Example in `Schedules.xlsx`.
  - A `Systems.xlsx` spreadsheet. It includes data about the systems types that the user can apply. Example in `Systems.xlsx`.
- - The `config.json` file, which defines the simulation parameters. Example in [config.json](https://github.com/BETALAB-team/EUReCA/blob/main/eureca_ubem/Input/config.json).
+ - A JSON configuration file defining simulation parameters, such as [Example_District_Config.json](examples/district/inputs/Example_District_Config.json).
  - The `city.geojson` model. See the next section for further info on the alternatives.
 
 ### The JSON city model
@@ -121,22 +121,49 @@ List of available cooling systems:
 - A-W chiller, Single, Fan coil
 - A-W chiller, Single, Radiant surface
 
-Input folder provides some example for the city of Padua.
-
 ### Simulation
 
-After the set up of all input files, you can run the simulation throughout a python file, as following:
+Run the bundled five-building example from the repository root:
+
+```sh
+python -m eureca_ubem --output-dir output_folder
+```
+
+The runner reads from [examples/district/inputs](examples/district/inputs) and
+writes results and logs to the selected output directory. Use `--config` to
+select a different simulation settings JSON. If running from an installed
+package, pass `--input-dir` with the path to a copy of the example inputs.
+
+### Example inputs and legacy datasets
+
+| Location | Contents |
+| --- | --- |
+| [District inputs](examples/district/inputs) | The complete five-building example used by `python -m eureca_ubem`. |
+| [Padua variants](examples/district/variants/padua) | An alternate district footprint and a QGIS-exported schedule workbook. These are sample inputs for the Python API. |
+| [Envelope datasets](examples/datasets/envelopes) | The URBEM and Swedish TABULA archetype workbooks. |
+| [Templates](examples/templates) | The blank envelope input workbook. |
+
+`eureca_ubem/Input` retains byte-identical copies of the five legacy datasets
+for callers using those paths. When updating a dataset, update its compatibility
+copy as well. From the historical `dev` input directory, running `Main.py`
+without arguments selects the original 2C example and its local inputs. With
+launcher options or outside that input layout, it runs the packaged example.
+`Input/simulation.py` remains the older integration for callers that supply
+their own input paths and optional local `appsettings.json`.
+
+### Python API
+
+For a custom district model, use the Python API:
 
 ```
 import os
-import time as tm
 
 
 # CONFIG FILE LOADING
 from eureca_building.config import load_config
 load_config("path_to_your_config\\config.json")
 
-from eureca_ubem.city import City
+from eureca.city.city import City
 
 # SET INPUT FILES
 weather_file = os.path.join(".","path_to_you_input","weather_file.epw")
@@ -153,9 +180,38 @@ city_geojson = City(
     envelope_types_file=materials_file,
     systems_templates_file=systems_file,
 )
-city_geojson.loads_calculation()
 city_geojson.simulate(print_single_building_results=True, output_type="csv")
 ```
+
+The `eureca` package groups code by domain. City simulation lives in
+`eureca.city`, and the first building modules are grouped under
+`eureca.building.system` and `eureca.building.occupant`. Existing imports
+from `eureca_ubem.city`, `eureca_building.systems`, and
+`eureca_building.internal_load` resolve to the same modules.
+
+### District scenarios
+
+Constructing a `City` records its inputs. Call `initializer()` to inspect geometry
+or weather before running. Both simulation modes initialize the city on demand.
+The original `dev` example configuration, weather and workbooks remain available
+under `eureca_ubem/Input` for scripts that supply those paths.
+
+After simulating the baseline city, run an intervention study from a dedicated
+working directory. The scenario runner creates temporary `Output_folderbase_*`
+directories there and removes them after simulation.
+
+```python
+from eureca_ubem.Report import generate_summary_pdf
+
+scenarios = {"solar": {"PV": 30, "TS": 5}}
+stats = city_geojson.scenario_analysis(scenarios, output_folder="scenarios", n_assignment=25)
+generate_summary_pdf("scenario_report.pdf", scenarios, stats)
+```
+
+Scenario energy totals use the building export's primary and non-renewable
+primary energy columns in kWh. Scenario CO₂ totals use the same carrier contributions and scopes 1–3 as
+`Total CO2 Emission` in `District_summary.csv`, expressed in tonnes.
+The historical unscoped CO₂ column remains in the per-building export.
 
 ### Output report
 If `output_folder=os.path.join(".","your_output_folder")` is set, outputs are printed in the output folder.
