@@ -55,6 +55,7 @@ class City():
                  shading_calculation = CONFIG.do_solar_shading_calculation,
                  systems_templates_file = None,
                  *,
+                 shading_backend="legacy",
                  _validate_calendar_grid=False,
                  ):
         """Initializes the City object by loading data and preparing the simulation environment.
@@ -75,7 +76,13 @@ class City():
             1C or 2C string
         shading_calculation : bool, default False
             whether to do or not the mutual shading calculation
+        shading_backend : {"legacy", "lobe"}
+            Select the urban shading model when shading is enabled.
         """
+        if shading_backend not in ("legacy", "lobe"):
+            raise ValueError("shading_backend must be legacy or lobe")
+        self.shading_backend = shading_backend
+        self._lobe_casters = []
         self.__city_surfaces = []  # List of all the external surfaces of a city
         # Loading weather file
         self.weather_file = WeatherFile(
@@ -186,6 +193,8 @@ class City():
                 if geo['type'] == 'MultiSurface':
                     boundaries = geo['boundaries']
                     for surface in boundaries:
+                        if self.shading_calculation and self.shading_backend == "lobe" and len(surface) > 1:
+                            raise ValueError("Lobe shading requires CityJSON faces with holes to be partitioned before loading")
                         for subsurface in surface:
                             surf = []
                             for vert_id in subsurface:
@@ -198,6 +207,8 @@ class City():
 
                             if surface.surface_type != "GroundFloor":
                                 self.__city_surfaces.append(surface)
+                                if self.shading_calculation and self.shading_backend == "lobe":
+                                    self._lobe_casters.append((bd_key, surface))
 
                             # TODO: Update wwr calculation
 
@@ -505,6 +516,14 @@ class City():
 
                         if surface.surface_type != "GroundFloor":
                             self.__city_surfaces.append(surface)
+                            if self.shading_calculation and self.shading_backend == "lobe":
+                                if surface.surface_type == "Roof" and list_of_int_rings:
+                                    z = vertices[0][2]
+                                    surface._shading_holes = [
+                                        [(x, y, z) for x, y in ring] for ring in list_of_int_rings
+                                    ]
+                                if part_k == "single End Use":
+                                    self._lobe_casters.append((id, surface))
 
                         if surface.surface_type in ["GroundFloor","Roof"]:
                             surface.reduce_area(area_of_int_rings)
@@ -1134,6 +1153,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         None
         """
         
+        use_legacy_shading = self.shading_calculation and self.shading_backend == "legacy"
         toll_az = CONFIG.urban_shading_tolerances[0]
         toll_dist = CONFIG.urban_shading_tolerances[1]
         toll_theta = CONFIG.urban_shading_tolerances[2]
@@ -1149,7 +1169,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
 
         # Preserve the original 3D nearest-neighbor order and cap. Both the
         # overlap and shading tests use *horizontal* distance, even on towers.
-        limit = max(15., toll_dist) if self.shading_calculation else 15.
+        limit = max(15., toll_dist) if use_legacy_shading else 15.
         neighbors = min(len(surfaces), 500)
         for x, center in enumerate(centers):
             _, indices = tree.query(center, k=neighbors)
@@ -1166,7 +1186,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                         self.__city_surfaces[x].reduce_area(intersectionArea)
 
                 # print(f" {int(iiii/jjjj)*100} percent: geometry")
-                if self.shading_calculation:
+                if use_legacy_shading:
                     if dist == 0.0:
                         theta=0
                     else:
@@ -1246,7 +1266,12 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                                             self.__city_surfaces[x].shading_coupled_surfaces.append([dist,y])
                                             self.__city_surfaces[y].shading_coupled_surfaces.append([dist,x])
         
-        if self.shading_calculation:
+        if self.shading_calculation and self.shading_backend == "lobe":
+            from eureca.city._lobe_shading import DistrictLobeShading
+
+            self._lobe_shading = DistrictLobeShading(self._lobe_casters, self.buildings_objects)
+            self._lobe_shading.apply_weather(self.weather_file.hourly_data)
+        elif use_legacy_shading:
             # SECTION 2: Calculation of the shading effect
             for x in range(len(self.__city_surfaces)):
                 self.__city_surfaces[x].shading_coefficient = 1.

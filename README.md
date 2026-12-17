@@ -168,6 +168,29 @@ writes results and logs to the selected output directory. Use `--config` to
 select a different simulation settings JSON. If running from an installed
 package, pass `--input-dir` with the path to a copy of the example inputs.
 
+#### Directional-lobe shading
+
+The default urban shading method is `legacy`. To run the five-building example
+with the article's directional-lobe model, use a separate output directory.
+
+```sh
+python -m eureca.city --shading-backend lobe --output-dir output_lobe
+```
+
+In Python, pass `shading_calculation=True, shading_backend="lobe"` to `City`.
+Scenario cities inherit the selected method. During initialization EUReCA fits
+one record per convex receiver piece from nearby walls and roofs of other
+buildings, then queries those records on the weather time grid. Geometry must
+use metre coordinates with x east, y north and z up. GeoJSON courtyard openings
+are preserved. Partition CityJSON faces containing inner rings before loading.
+The geometry adapter uses EUReCA's envelope directly as the caster geometry.
+
+For each window and opaque surface the sunlit fraction scales direct beam once.
+Diffuse shortwave and sky longwave keep their usual treatment. Windows on a
+given surface share its area-average exposure. The calibration uses a 250 m
+horizontal search radius, up to 160 caster lobes, a biweight kernel and
+overlap parameter 0.6. [Article code and frozen reference data](https://github.com/Mohamad-k97/Voxel_Shading_for_UBEM/tree/bda9e7306292e95e0d040fb80623fa7c1ca664e9)
+
 ### Example inputs and legacy datasets
 
 | Location | Contents |

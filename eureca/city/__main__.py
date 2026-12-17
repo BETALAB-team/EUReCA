@@ -24,6 +24,8 @@ def main(argv=None):
         default=Path("output_folder"),
         help="directory for simulation results and logs (default: ./output_folder)",
     )
+    parser.add_argument("--shading-backend", choices=("legacy", "lobe"), default="legacy",
+                        help="urban direct-beam shading method (default: legacy)")
     args = parser.parse_args(argv)
 
     input_dir = args.input_dir.resolve()
@@ -47,6 +49,7 @@ def main(argv=None):
         envelope_types_file=str(input_dir / "Materials.xlsx"),
         systems_templates_file=str(input_dir / "systems.xlsx"),
         shading_calculation=True,
+        shading_backend=args.shading_backend,
         building_model="1C",
         output_folder=str(output_dir),
         _validate_calendar_grid=True,
