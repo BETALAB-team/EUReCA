@@ -19,6 +19,27 @@ from scipy import interpolate
 from eureca.config import CONFIG
 from eureca.building.geometry.surface import Surface, SurfaceInternalMass
 from eureca.building.physics.fluids_properties import air_properties, vapour_properties
+from eureca.building.physics._sensible_balance import (
+    _Coefficients1C,
+    _Coefficients2C,
+    _Forcing1C,
+    _Forcing2C,
+    _Matrix1CTemperatureInputs,
+    _Matrix1CLoadInputs,
+    _Matrix2CTemperatureInputs,
+    _Matrix2CLoadInputs,
+    _matrix_1c_temperature,
+    _matrix_1c_load,
+    _matrix_2c_temperature,
+    _matrix_2c_load,
+    _matrix_key,
+    _rhs_1c_temperature,
+    _rhs_1c_temperature_values,
+    _rhs_1c_load,
+    _rhs_2c_temperature,
+    _rhs_2c_temperature_values,
+    _rhs_2c_load,
+)
 from eureca.building.physics.vdi6007 import impedence_parallel, tri2star, long_wave_radiation, loadHK
 from eureca.building.occupant.internal_load import Lights, ElectricLoad, People, InternalLoad
 from eureca.building.ventilation import NaturalVentilation, Infiltration
@@ -37,12 +58,92 @@ from eureca.building.exceptions import (
 )
 
 
+class _SolarInputs:
+    """Share weather and glazing calculations only within one district load pass."""
+
+    def __init__(self):
+        self._profiles = {}
+        self._long_wave = None
+        self._equivalent = {}
+        self._transmitted = {}
+        self._workspace = np.empty(0)
+
+    def equivalent_buffers(self, steps, faces):
+        """Reuse the two temporary surface matrices, preserving NumPy reduction order."""
+        size = 2 * steps * faces
+        if self._workspace.size < size:
+            self._workspace = np.empty(size)
+        buffers = self._workspace[:size].reshape(2, steps, faces)
+        buffers.fill(0.)
+        return buffers
+
+    def glazing(self, irradiance, window, component=""):
+        key = (id(irradiance), id(window), component)
+        if key not in self._profiles:
+            profile = getattr(window, "solar_heat_gain_coef_profile" + component)
+            self._profiles[key] = (interpolate.splev(irradiance["AOI"], profile),
+                                   interpolate.splev(70, profile))
+        return self._profiles[key]
+
+    def long_wave(self, outdoor):
+        if self._long_wave is None:
+            sky, ground, t_ground, t_sky = long_wave_radiation(outdoor)
+            delta = t_sky - t_ground
+            alpha = (sky + ground) / delta
+            alpha[(alpha == 0.) & (delta == 0.)] = 5.
+            self._long_wave = t_ground - outdoor, t_sky - outdoor, alpha
+        return self._long_wave
+
+    def equivalent_temperatures(self, outdoor, irradiance, surface, shading):
+        """Return equivalent outdoor temperatures for the opaque and glazed areas."""
+        construction = surface.construction
+        phi = surface._sky_view_factor
+        alpha = construction._conv_heat_trans_coef_ext + construction.rad_heat_trans_coef
+        key = (id(irradiance), phi, alpha, construction.ext_absorptance)
+        unshaded = np.isscalar(shading) and shading == 1.
+        if unshaded and key in self._equivalent:
+            return self._equivalent[key]
+
+        ground, sky, coefficient = self.long_wave(outdoor)
+        long_wave = (ground * (1 - phi) + sky * phi) * coefficient * 0.9 / (0.93 * alpha)
+        direct = irradiance["direct"]
+        diffuse = irradiance["global"] - direct
+        short_wave = (direct * shading + diffuse) * construction.ext_absorptance / alpha
+        glazing = outdoor + long_wave
+        result = glazing + short_wave, glazing
+        # Shading vectors belong to individual surfaces. Never retain their
+        # annual results in the district cache.
+        if unshaded:
+            self._equivalent[key] = result
+        return result
+
+    def transmitted(self, irradiance, window, shading):
+        """VDI inward radiation per square metre, before the frame correction."""
+        key = (id(irradiance), id(window))
+        unshaded = np.isscalar(shading) and shading == 1.
+        if unshaded and key in self._transmitted:
+            return self._transmitted[key]
+        direct = irradiance["direct"]
+        diffuse = irradiance["global"] - direct
+        factor = window._shading_coef_ext * window._shading_coef_int * shading
+        radial, radial_diffuse = self.glazing(irradiance, window, "_rad")
+        conv, conv_diffuse = self.glazing(irradiance, window, "_conv")
+        result = (radial * direct * factor + radial_diffuse * diffuse,
+                  conv * direct * factor + conv_diffuse * diffuse)
+        if unshaded:
+            self._transmitted[key] = result
+        return result
+
+
 # %% ThermalZone class
 
 
 class ThermalZone(object):
     """Thermal zone class. Manages all the models and time step solution of the sensible and latent systems
     """
+
+    _sensible_inverse_cache = None
+    _sensible_inverse_cache_temperature_only = False
 
     def __init__(self, name: str, surface_list: list, net_floor_area=None, volume=None, number_of_units: int=1):
         """Int method. Creates the thermal zone object from a list of eureca_building.surface.Surface.
@@ -738,7 +839,7 @@ Thermal zone {self.name} 2C params:
         RalphaStarIW: {self.RalphaStarIW:.10f}
         """
 
-    def calculate_zone_loads_ISO13790(self, weather):
+    def calculate_zone_loads_ISO13790(self, weather, *, _solar=None, _gains=None):
         '''Calculates the heat gains (internal and solar) on the three nodes of the ISO 13790 network
         Vectorial calculation
 
@@ -756,11 +857,12 @@ Thermal zone {self.name} 2C params:
         # Check input data quality
         # First calculation of internal heat gains
 
-        phi_int = self.extract_convective_radiative_latent_electric_load()
+        phi_int = _gains if _gains is not None else self.extract_convective_radiative_latent_electric_load()
         phi_sol_gl_tot = 0
         phi_sol_op_tot = 0
 
         # Solar radiation
+        solar = _solar or _SolarInputs()
         irradiances = weather.hourly_data_irradiances
 
         for surface in self._surface_list:
@@ -786,14 +888,7 @@ Thermal zone {self.name} 2C params:
                     F_sh_w = surface.window._shading_coef_ext
                     F_w = surface.window._shading_coef_int
                     F_f = surface.window._frame_factor
-                    AOI = irradiance['AOI']
-                    shgc = interpolate.splev(AOI, surface.window.solar_heat_gain_coef_profile, der=0)
-                    shgc_diffuse = interpolate.splev(70, surface.window.solar_heat_gain_coef_profile, der=0)
-                    # if i.OnOff_shading == 'On':
-                    #     phi_sol_gl = F_so * (BRV * F_sh * F_w * (
-                    #             1 - F_f) * shgc * A_ww * i.shading_effect) + F_so * DRV * F_sh * F_w * (
-                    #                          1 - F_f) * shgc_diffuse * A_ww
-                    # else:
+                    shgc, shgc_diffuse = solar.glazing(irradiance, surface.window)
                     phi_sol_gl = F_sh_urban_shading * BRV * F_sh_w * F_w * (1 - F_f) * shgc * A_ww \
                                  + DRV * F_sh_w * F_w * (1 - F_f) * shgc_diffuse * A_ww
 
@@ -826,7 +921,7 @@ Thermal zone {self.name} 2C params:
         self.monthly_int_gain = get_monthly_value_from_annual_vector(int_gain, method = 'integral') # [J]
         self.monthly_sol_gain = get_monthly_value_from_annual_vector(phi_sol, method = 'integral') # [J]
 
-    def calculate_zone_loads_VDI6007(self, weather):
+    def calculate_zone_loads_VDI6007(self, weather, *, _solar=None, _gains=None):
         '''Calculates zone loads for the vdi 6007 standard
         Also the external equivalent temperature
 
@@ -843,25 +938,9 @@ Thermal zone {self.name} 2C params:
             raise TypeError(f'ThermalZone {self.name}, weather type is not a WeatherFile: weather type {type(weather)}')
 
 
-        # Eerd = Solar_gain['0.0']['0.0']['Global']*rho_ground                          #
-        # Eatm = Solar_gain['0.0']['0.0']['Global']-Solar_gain['0.0']['0.0']['Direct']
-        #
-        # T_ext vettore
-
-
-        Eatm, Eerd, theta_erd, theta_atm = long_wave_radiation(weather.hourly_data['out_air_db_temperature'])
-
-        alpha_str_lw = (Eatm + Eerd)/(theta_atm - theta_erd)
-        alpha_str_lw[(alpha_str_lw == 0.) & ((theta_atm - theta_erd) == 0)] = 5.
-
-        # Creates some vectors and set some parameters
-
+        solar = _solar or _SolarInputs()
         T_ext = weather.hourly_data['out_air_db_temperature']
-        theta_eq = np.zeros([len(T_ext), len(self._surface_list)])
-        # These deltas are overwritten and consumed one surface at a time.
-        delta_theta_eq_lw = np.zeros(len(T_ext))
-        delta_theta_eq_kw = np.zeros(len(T_ext))
-        theta_eq_w = np.zeros([len(T_ext), len(self._surface_list)])
+        theta_eq, theta_eq_w = solar.equivalent_buffers(len(T_ext), len(self._surface_list))
         Q_il_str_A_iw = 0
         Q_il_str_A_aw = 0
         Q_il_kon_A = 0
@@ -869,47 +948,18 @@ Thermal zone {self.name} 2C params:
         # Solar radiation
         irradiances = weather.hourly_data_irradiances
 
-        i = -1
-
-        # Lists all surfaces to calculate the irradiance on each one and creates the solar gains
-
-        for surface in self._surface_list:
-            i += 1
-            if surface.surface_type in ['ExtWall', 'Roof']:
-                # Some value loaded from surface and weather object
-                h_r = surface.get_surface_external_radiative_coefficient()
-                alpha_str_a = surface.construction.rad_heat_trans_coef
-                alpha_a = surface.construction._conv_heat_trans_coef_ext + surface.construction.rad_heat_trans_coef
-                phi = surface._sky_view_factor
-                F_sh_urban_shading = surface.shading_coefficient if hasattr(surface, "shading_coefficient") else 1.
+        for i, surface in enumerate(self._surface_list):
+            if surface.surface_type in ("ExtWall", "Roof"):
+                shading = getattr(surface, "shading_coefficient", 1.)
                 irradiance = irradiances[float(surface._azimuth_round)][float(surface._height_round)]
-                AOI = irradiance['AOI']
-                BRV = irradiance['direct']
-                TRV = irradiance['global']
-                # Delta T long wave
-                delta_theta_eq_lw[:] = ((theta_erd - T_ext) * (1 - phi) +
-                                        (theta_atm - T_ext) * phi) * alpha_str_lw * 0.9 / (0.93 * alpha_a)
-                delta_theta_eq_kw[:] = (BRV * F_sh_urban_shading + (TRV - BRV)) * surface.construction.ext_absorptance / alpha_a
-                theta_eq[:, i] = (T_ext + delta_theta_eq_lw[:] + delta_theta_eq_kw[:]) * \
-                                 surface.construction._u_value * surface._opaque_area / self.UA_tot
-                if hasattr(surface, 'window'):
-                    theta_eq_w[:, i] = (T_ext + delta_theta_eq_lw[:]) * \
-                                       surface.window.u_value * surface._glazed_area / self.UA_tot
-                    frame_factor = 1 - surface.window._frame_factor
-                    F_sh = surface.window._shading_coef_ext
-                    F_w = surface.window._shading_coef_int
-                    F_sh_w = F_sh * F_w * F_sh_urban_shading
-
-                    shgc_rad = interpolate.splev(AOI, surface.window.solar_heat_gain_coef_profile_rad, der=0)
-                    shgc_diffuse_rad = interpolate.splev(70, surface.window.solar_heat_gain_coef_profile_rad, der=0)
-                    shgc_conv = interpolate.splev(AOI, surface.window.solar_heat_gain_coef_profile_conv, der=0)
-                    shgc_diffuse_conv = interpolate.splev(70, surface.window.solar_heat_gain_coef_profile_conv, der=0)
-
-                    radiative_inward_solar_radiation = frame_factor * surface._glazed_area * ( shgc_rad * BRV * F_sh_w +
-                                                                                        shgc_diffuse_rad * (TRV - BRV))
-                    convective_inward_solar_radiation = frame_factor * surface._glazed_area * (shgc_conv * BRV * F_sh_w +
-                                                                                              shgc_diffuse_conv * (
-                                                                                                          TRV - BRV))
+                opaque, glazed = solar.equivalent_temperatures(T_ext, irradiance, surface, shading)
+                theta_eq[:, i] = opaque * surface.construction._u_value * surface._opaque_area / self.UA_tot
+                if hasattr(surface, "window"):
+                    theta_eq_w[:, i] = glazed * surface.window.u_value * surface._glazed_area / self.UA_tot
+                    clear_area = (1 - surface.window._frame_factor) * surface._glazed_area
+                    radiant, convective = solar.transmitted(irradiance, surface.window, shading)
+                    radiative_inward_solar_radiation = clear_area * radiant
+                    convective_inward_solar_radiation = clear_area * convective
 
                     # Jacopo quÃ¬ usa come A_v l'area finestrata, mentre la norma parla di area finestrata + opaca per la direzione
                     Q_il_str_A_iw += radiative_inward_solar_radiation * (
@@ -927,7 +977,7 @@ Thermal zone {self.name} 2C params:
         self.theta_eq_tot = theta_eq.sum(axis=1) + theta_eq_w.sum(axis=1)
 
         # Calculates internal heat gains
-        phi_int = self.extract_convective_radiative_latent_electric_load()
+        phi_int = _gains if _gains is not None else self.extract_convective_radiative_latent_electric_load()
 
         Q_il_str_I = phi_int['radiative [W]']
         self.Q_il_kon_I = phi_int['convective [W]'] + Q_il_kon_A
@@ -977,6 +1027,46 @@ Thermal zone {self.name} 2C params:
     #         'theta_eq_tot': self.theta_eq_tot,
     #         'theta_ext': weather_file.hourly_data['out_air_db_temperature']
     #     }).plot(ax=ax2)
+
+    def enable_sensible_inverse_cache(
+        self, enabled: bool = True, *, temperature_only: bool = False,
+    ) -> None:
+        """Enable or disable the zone's bounded sensible inverse cache.
+
+        Enabled caches keep one inverse per model and solve mode by default.
+        Pass `temperature_only=True` to cache prescribed-temperature solves
+        only. Disabling or changing the policy discards the entries. Resetting
+        the zone discards the entries and keeps the selected policy.
+        """
+        if not enabled:
+            self._sensible_inverse_cache = None
+        elif (
+            self._sensible_inverse_cache is None
+            or temperature_only != self._sensible_inverse_cache_temperature_only
+        ):
+            self._sensible_inverse_cache = {}
+        self._sensible_inverse_cache_temperature_only = enabled and temperature_only
+
+    def _clear_sensible_inverse_cache(self) -> None:
+        if self._sensible_inverse_cache is not None:
+            self._sensible_inverse_cache.clear()
+
+    def _sensible_inverse(self, model: str, flag: str, matrix: np.ndarray) -> np.ndarray:
+        cache = self._sensible_inverse_cache
+        if cache is None or (flag != "Tset" and self._sensible_inverse_cache_temperature_only):
+            return np.linalg.inv(matrix)
+
+        mode = (model, flag)
+        key = _matrix_key(model, flag, matrix)
+        entry = cache.get(mode)
+        if entry is not None and entry[0] == key:
+            return entry[1]
+
+        inverse = np.linalg.inv(matrix)
+        # Exceptional and nonfinite cases must continue through NumPy.
+        if np.isfinite(matrix).all() and np.isfinite(inverse).all():
+            cache[mode] = (key, inverse)
+        return inverse
 
     def sensible_balance_1C(self, flag, Hve, T_e, T_sup_AHU, phi_load, sigma=[0., 1.], T_set=20., phi_HC_set=0.):
         '''Solves ISO 13790 network for a specific time step
@@ -1038,40 +1128,29 @@ Thermal zone {self.name} 2C params:
         tau = CONFIG.time_step
         rad_factor = sigma[0]
         conv_factor = sigma[1]
-        Y = np.zeros((3, 3))
-        q = np.zeros(3)
+
+        coefficients = _Coefficients1C(
+            self.Htr_is, self.Htr_w, self.Htr_ms, self.Htr_em, self.Cm,
+            self._air_thermal_capacity, tau,
+        )
+        forcing = _Forcing1C(
+            self.Ta0, self.Tm0[0], Hve_inf, Hve_vent, T_e, T_sup_AHU,
+            phi_ia, phi_st, phi_m,
+        )
 
         if flag == 'Tset':
-            Y[0, 0] = conv_factor
-            Y[0, 1] = self.Htr_is
-            Y[1, 0] = rad_factor
-            Y[1, 1] = -(self.Htr_is + self.Htr_w + self.Htr_ms)
-            Y[1, 2] = self.Htr_ms
-            Y[2, 1] = self.Htr_ms
-            Y[2, 2] = -self.Cm / tau - self.Htr_em - self.Htr_ms
-
-            q[0] = Hve_inf * (T_set - T_e) + Hve_vent * (T_set - T_sup_AHU) - phi_ia + self.Htr_is * T_set \
-                   + self._air_thermal_capacity * (T_set - self.Ta0) / tau
-            q[1] = -self.Htr_is * T_set - phi_st - self.Htr_w * T_e
-            q[2] = -self.Htr_em * T_e - phi_m - self.Cm * self.Tm0[0] / tau
-            x = np.linalg.inv(Y).dot(q)
+            matrix_inputs = _Matrix1CTemperatureInputs.from_coefficients(coefficients, rad_factor, conv_factor)
+            Y = _matrix_1c_temperature(matrix_inputs)
+            q = _rhs_1c_temperature(coefficients, forcing, T_set)
+            x = self._sensible_inverse("1C", "Tset", Y).dot(q)
             # Seems to be more computationally efficient then np.insert
             return np.array([num for num in x[:1]] + [T_set] + [num for num in x[1:]]) # np.insert(x, 1, T_set)
 
         elif flag == 'phiset':
-            Y[0, 0] = -(self.Htr_is + Hve_inf + Hve_vent) - self._air_thermal_capacity / tau
-            Y[0, 1] = self.Htr_is
-            Y[1, 0] = self.Htr_is
-            Y[1, 1] = -(self.Htr_is + self.Htr_w + self.Htr_ms)
-            Y[1, 2] = self.Htr_ms
-            Y[2, 1] = self.Htr_ms
-            Y[2, 2] = -self.Cm / tau - self.Htr_em - self.Htr_ms
-
-            q[0] = -phi_HC_set * conv_factor - Hve_inf * T_e - Hve_vent * T_sup_AHU - phi_ia \
-                   - self._air_thermal_capacity * self.Ta0 / tau
-            q[1] = -phi_HC_set * rad_factor - phi_st - self.Htr_w * T_e
-            q[2] = -self.Htr_em * T_e - phi_m - self.Cm * self.Tm0[0] / tau
-            y = np.linalg.inv(Y).dot(q)
+            matrix_inputs = _Matrix1CLoadInputs.from_coefficients(coefficients, Hve_inf, Hve_vent)
+            Y = _matrix_1c_load(matrix_inputs)
+            q = _rhs_1c_load(coefficients, forcing, rad_factor, conv_factor, phi_HC_set)
+            y = self._sensible_inverse("1C", "phiset", Y).dot(q)
             # Seems to be more computationally efficient then np.insert
             return np.array([phi_HC_set] + [num for num in y]) # np.insert(y, 0, phi_HC_set)
 
@@ -1158,103 +1237,34 @@ Thermal zone {self.name} 2C params:
         theta_lue = T_e  # outdoor air temperature
         theta_sup = T_sup_AHU
 
+        coefficients = _Coefficients2C(
+            self.RrestAW, self.R1AW, self.RalphaStarAW, self.RalphaStarIL,
+            self.RalphaStarIW, self.R1IW, self.C1AW, self.C1IW,
+            self._air_thermal_capacity, tau,
+        )
+        sigma_inner, sigma_outer, sigma_air = sigma[0], sigma[1], sigma[2]
+        forcing = _Forcing2C(
+            self.Ta0, self.Tm0[0], self.Tm0[1], R_lue_inf, R_lue_ve,
+            theta_A_eq, theta_lue, theta_sup, Q_il_kon, Q_il_str_aw, Q_il_str_iw,
+        )
+
         if flag == 'Tset':
-            theta_I_lu = T_set  # internal air setpoint
-
-            # MATRIX OF THERMAL TRANSMITTANCES
-
-            Y = np.zeros([6, 6])
-
-            Y[0, 0] = -1 / self.RrestAW - 1 / self.R1AW - self.C1AW / tau
-            Y[0, 1] = 1 / self.R1AW
-
-            Y[1, 0] = 1 / self.R1AW
-            Y[1, 1] = -1 / self.R1AW - 1 / self.RalphaStarAW
-            Y[1, 2] = 1 / self.RalphaStarAW
-            Y[1, 3] = sigma[1]
-
-            Y[2, 1] = 1 / self.RalphaStarAW
-            Y[2, 2] = -1 / self.RalphaStarAW - 1 / self.RalphaStarIL - 1 / self.RalphaStarIW
-            Y[2, 4] = 1 / self.RalphaStarIW
-
-            Y[3, 2] = 1 / self.RalphaStarIL
-            Y[3, 3] = sigma[2]
-
-            Y[4, 2] = 1 / self.RalphaStarIW
-            Y[4, 3] = sigma[0]
-            Y[4, 4] = -1 / self.RalphaStarIW - 1 / self.R1IW
-            Y[4, 5] = 1 / self.R1IW
-
-            Y[5, 4] = 1 / self.R1IW
-            Y[5, 5] = -1 / self.R1IW - self.C1IW / tau
-
-            # VECTOR OF KNOWN VALUES
-
-            q = np.zeros(6)
-
-            q[0] = -theta_A_eq / self.RrestAW - self.C1AW * self.Tm0[0] / tau
-            q[1] = -Q_il_str_aw
-            q[2] = -theta_I_lu / self.RalphaStarIL
-            q[3] = theta_I_lu / self.RalphaStarIL - Q_il_kon \
-                   - (theta_lue - theta_I_lu) / R_lue_inf \
-                   - (theta_sup - theta_I_lu) / R_lue_ve \
-                   + self._air_thermal_capacity * (theta_I_lu - self.Ta0) / tau
-            q[4] = -Q_il_str_iw
-            q[5] = -self.C1IW * self.Tm0[1] / tau
-
-            # OUTPUT (UNKNOWN) VARIABLES OF THE LINEAR SYSTEM
-
-            y = np.linalg.inv(Y).dot(q)
+            matrix_inputs = _Matrix2CTemperatureInputs.from_coefficients(coefficients, sigma_inner, sigma_outer, sigma_air)
+            Y = _matrix_2c_temperature(matrix_inputs)
+            q = _rhs_2c_temperature(coefficients, forcing, T_set)
+            y = self._sensible_inverse("2C", "Tset", Y).dot(q)
             # Seems to be more computationally efficient then np.insert
             return np.array([a for a in y[:3]] + [T_set] + [a for a in y[3:]]) # np.insert(y, 3, T_set)
 
         elif flag == 'phiset':
-            # Note: the heat load in input is already distributed on the 3 nodes
-
-            Q_hk_iw = phi_HC_set * sigma[0]  # % radiant heat flow from HVAC system (on surface node IW)
-            Q_hk_aw = phi_HC_set * sigma[1]  # % radiant heat flow from HVAC system (on surface node AW)
-            Q_hk_kon = phi_HC_set * sigma[2]  # % convective heat flow from HVAC system (on air node)
-
-            # MATRIX OF THERMAL TRANSMITTANCES
-
-            Y = np.zeros([6, 6])
-
-            Y[0, 0] = -1 / self.RrestAW - 1 / self.R1AW - self.C1AW / tau
-            Y[0, 1] = 1 / self.R1AW
-
-            Y[1, 0] = 1 / self.R1AW
-            Y[1, 1] = -1 / self.R1AW - 1 / self.RalphaStarAW
-            Y[1, 2] = 1 / self.RalphaStarAW
-
-            Y[2, 1] = 1 / self.RalphaStarAW
-            Y[2, 2] = -1 / self.RalphaStarAW - 1 / self.RalphaStarIL - 1 / self.RalphaStarIW
-            Y[2, 3] = 1 / self.RalphaStarIL
-            Y[2, 4] = 1 / self.RalphaStarIW
-
-            Y[3, 2] = 1 / self.RalphaStarIL
-            Y[3, 3] = -1 / self.RalphaStarIL - 1 / R_lue_inf - 1 / R_lue_ve - self._air_thermal_capacity / tau
-
-            Y[4, 2] = 1 / self.RalphaStarIW
-
-            Y[4, 4] = -1 / self.RalphaStarIW - 1 / self.R1IW
-            Y[4, 5] = 1 / self.R1IW
-
-            Y[5, 4] = 1 / self.R1IW
-            Y[5, 5] = -1 / self.R1IW - self.C1IW / tau
-
-            # VECTOR OF KNOWN TERMS
-
-            q = np.zeros(6)
-            q[0] = -theta_A_eq / self.RrestAW - self.C1AW * self.Tm0[0] / tau
-            q[1] = -Q_hk_aw - Q_il_str_aw
-            q[2] = 0
-            q[3] = -Q_hk_kon - Q_il_kon - theta_lue / R_lue_inf - theta_sup / R_lue_ve - self._air_thermal_capacity * self.Ta0 / tau
-            q[4] = -Q_hk_iw - Q_il_str_iw
-            q[5] = -self.C1IW * self.Tm0[1] / tau
-
-            # OUTPUT LINEAR SYSTEM
-
-            y = np.linalg.inv(Y).dot(q)
+            # Distribute the prescribed HVAC load to the three thermal nodes.
+            Q_hk_iw = phi_HC_set * sigma_inner
+            Q_hk_aw = phi_HC_set * sigma_outer
+            Q_hk_kon = phi_HC_set * sigma_air
+            matrix_inputs = _Matrix2CLoadInputs.from_coefficients(coefficients, R_lue_inf, R_lue_ve)
+            Y = _matrix_2c_load(matrix_inputs)
+            q = _rhs_2c_load(coefficients, forcing, Q_hk_iw, Q_hk_aw, Q_hk_kon)
+            y = self._sensible_inverse("2C", "phiset", Y).dot(q)
             # Seems to be more computationally efficient then np.insert
             return np.array([num for num in y[:4]] + [phi_HC_set] + [num for num in y[4:]]) # np.insert(y, 4, phi_HC_set)
 
@@ -1347,6 +1357,7 @@ Thermal zone {self.name} 2C params:
         self.xm0 = X
         self.zone_air_temperature = T
         self.zone_air_spec_humidity = X
+        self._clear_sensible_inverse_cache()
 
     def reset_init_values_VDI(self):
         '''This method allows to reset temperatures starting values, according to VDI tests
@@ -1359,6 +1370,7 @@ Thermal zone {self.name} 2C params:
         self.xm0 = 0.0105
         self.zone_air_temperature = 22.
         self.zone_air_spec_humidity = 0.0105
+        self._clear_sensible_inverse_cache()
 
     def solve_timestep(self, t, weather, model='2C'):
         '''Solves the thermal zone t - time step
@@ -1790,42 +1802,41 @@ Thermal zone {self.name} 2C params:
             '1C' model or '2C' model
         """
         self.reset_init_values(T = 27.)
-        # Define point of max load
+        # Sizing considers independent hours, all starting at 27 °C. Only
+        # the forcing changes, so assemble and invert the control matrix once.
+        outdoor = weather.hourly_data["out_air_db_temperature"]
+        peak = (outdoor if model == "1C" else self.theta_eq_tot).argmax()
+        span = 24 * CONFIG.ts_per_hour
+        hours = np.arange(peak - span, peak + span)
+        setpoint = self._temperature_setpoint.schedule_upper.schedule.min()
+        inf = self.infiltration_air_flow_rate[hours] * air_properties["specific_heat"]
+        sigma = self.cooling_sigma[model]
         if model == "1C":
-            max = weather.hourly_data['out_air_db_temperature'].argmax()
+            c = _Coefficients1C(self.Htr_is, self.Htr_w, self.Htr_ms, self.Htr_em,
+                                self.Cm, self._air_thermal_capacity, CONFIG.time_step)
+            inputs = _Matrix1CTemperatureInputs.from_coefficients(c, *sigma)
+            matrix = _matrix_1c_temperature(inputs)
+            forcing = _Forcing1C(self.Ta0, self.Tm0[0], inf, 0., outdoor[hours], 26.,
+                                 self.phi_ia[hours], self.phi_st[hours], self.phi_m[hours])
+            rhs = _rhs_1c_temperature_values(c, forcing, setpoint)
+            power_index = 0
         else:
-            max = self.theta_eq_tot.argmax()
-        lim_air = [max - 24*CONFIG.ts_per_hour, max + 24*CONFIG.ts_per_hour]
-        sensible_max_cooling_load = 0.
-        if model == "1C":
-            for t in range(lim_air[0],lim_air[1]):
-                pot, Ta, Ts, Tm = self.sensible_balance_1C("Tset",
-                                         [0., self.infiltration_air_flow_rate[t] * air_properties['specific_heat']],
-                                         weather.hourly_data['out_air_db_temperature'][t],
-                                         26.,
-                                         [self.phi_ia[t], self.phi_st[t], self.phi_m[t]],
-                                         sigma = self.cooling_sigma["1C"],
-                                         T_set = self._temperature_setpoint.schedule_upper.schedule.min(),
-                                         )
-                if pot < sensible_max_cooling_load:
-                    sensible_max_cooling_load = pot
-
-        if model == "2C":
-            for t in range(lim_air[0],lim_air[1]):
-                Tm_aw, Ts_aw, T_lu_star, Ta, pot, Ts_iw, Tm_iw = self.sensible_balance_2C(
-                    'Tset',
-                    [0., self.infiltration_air_flow_rate[t] * air_properties['specific_heat']],
-                    weather.hourly_data['out_air_db_temperature'][t],
-                    self.theta_eq_tot[t],
-                    26.,
-                    [self.Q_il_kon_I[t], self.Q_il_str_aw[t], self.Q_il_str_iw[t]],
-                    sigma=self.cooling_sigma["2C"],
-                    T_set=self._temperature_setpoint.schedule_upper.schedule.min()
-                )
-                if pot < sensible_max_cooling_load:
-                    sensible_max_cooling_load = pot
-
-        self.design_sensible_cooling_system_power = sensible_max_cooling_load * 1.2
+            c = _Coefficients2C(self.RrestAW, self.R1AW, self.RalphaStarAW, self.RalphaStarIL,
+                                self.RalphaStarIW, self.R1IW, self.C1AW, self.C1IW,
+                                self._air_thermal_capacity, CONFIG.time_step)
+            inputs = _Matrix2CTemperatureInputs.from_coefficients(c, *sigma)
+            matrix = _matrix_2c_temperature(inputs)
+            resistance = np.divide(1., inf, out=np.full(inf.shape, 1e20), where=inf != 0)
+            forcing = _Forcing2C(self.Ta0, *self.Tm0, resistance, 1e20,
+                                 self.theta_eq_tot[hours], outdoor[hours], 26.,
+                                 self.Q_il_kon_I[hours], self.Q_il_str_aw[hours],
+                                 self.Q_il_str_iw[hours])
+            rhs = _rhs_2c_temperature_values(c, forcing, setpoint)
+            power_index = 3
+        vectors = np.column_stack(np.broadcast_arrays(*rhs))
+        # Keep the same matrix-vector product as the timestep solver for each hour.
+        powers = (np.linalg.inv(matrix) @ vectors[..., None])[:, power_index, 0]
+        self.design_sensible_cooling_system_power = 1.2 * min(0., *powers)
         self.reset_init_values()
         return self.design_sensible_cooling_system_power
 

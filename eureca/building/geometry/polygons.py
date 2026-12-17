@@ -66,6 +66,19 @@ def normal_versor(a, b, c):
     return (x / magnitude, y / magnitude, z / magnitude)
 
 
+def _edge_cross_sum(vertices, start):
+    """Sum 3D edge cross products in winding order without per-edge NumPy calls."""
+    x = y = z = 0.0
+    ax, ay, az = vertices[start]
+    for i in range(start + 1, start + len(vertices) + 1):
+        bx, by, bz = vertices[i % len(vertices)]
+        x += ay*bz - az*by
+        y += az*bx - ax*bz
+        z += ax*by - ay*bx
+        ax, ay, az = bx, by, bz
+    return np.array([x, y, z])
+
+
 def normal_versor_2(vert_list):
     """Return the unit normal from the polygon's oriented edges.
 
@@ -111,11 +124,8 @@ def normal_versor_2(vert_list):
             )
 
     polygon_centroid = centroid(vert_list)
-    normal_sum = np.array([0.0, 0, 0])
-    for index in range(len(vert_list)):
-        previous_offset = np.array(vert_list[index - 1]) - polygon_centroid
-        current_offset = np.array(vert_list[index]) - polygon_centroid
-        normal_sum += np.cross(previous_offset, current_offset)
+    offsets = np.asarray(vert_list) - polygon_centroid
+    normal_sum = _edge_cross_sum(offsets, start=-1)
     return normal_sum / np.linalg.norm(normal_sum)
 
 
@@ -167,15 +177,7 @@ def polygon_area(poly):
     if len(poly) < 3:
         logging.error("WARNING number of vertices lower than 3, the area will be zero")
         return 0
-    cross_product_sum = [0, 0, 0]
-    vertex_count = len(poly)
-    for index in range(vertex_count):
-        vertex = poly[index]
-        next_vertex = poly[(index + 1) % vertex_count]
-        cross_product = np.cross(vertex, next_vertex)
-        cross_product_sum[0] += cross_product[0]
-        cross_product_sum[1] += cross_product[1]
-        cross_product_sum[2] += cross_product[2]
+    cross_product_sum = _edge_cross_sum(np.asarray(poly), start=0)
 
     plane_normal = normal_versor_2((poly[0], poly[1], poly[2]))
     signed_double_area = np.dot(cross_product_sum, plane_normal)

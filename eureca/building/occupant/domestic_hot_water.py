@@ -8,6 +8,7 @@ __license__ = "MIT"
 __version__ = "0.1"
 __maintainer__ = "Enrico Prataviera"
 
+from functools import lru_cache
 import logging
 import math
 
@@ -19,6 +20,20 @@ from eureca_building.schedule_properties import domestic_hot_water_prop
 from eureca_building.fluids_properties import water_properties
 from eureca_building.schedule import Schedule
 from eureca_building.exceptions import InvalidScheduleType
+
+
+@lru_cache(maxsize=8)
+def _daily_draw_profile(time_step):
+    """Reuse the deterministic draw weights. Per-zone volumes are separate arrays."""
+    day = [0.500, 0.502, 0.504, 0.957, 0.984, 1.042, 1.102, 1.120, 1.126, 1.131, 1.133, 1.132,
+           1.133, 1.136, 1.133, 1.135, 1.134, 1.134, 1.135, 1.133, 1.122, 1.102, 0.972, 0.498]
+    weights = np.tile(day, 365)
+    if time_step != 3600:
+        index = pd.date_range("2023-01-01", freq="1h", periods=len(weights))
+        weights = pd.Series(weights, index=index).resample(f"{int(time_step/60)}min").ffill().values
+    weights.setflags(write=False)
+    return weights
+
 
 def _event_distribution(number_of_daily_events,daily_vector_distibution, number_of_days):
     """
@@ -258,10 +273,7 @@ class DomesticHotWater:
                 Vw_single = self.n_of_people * 0.04 / number_of_units #  Water Need [m3/day] considering 40 L/px
 
             if self.calculation_method in ["UNI-TS 11300-2","Number of occupants"]:
-                sched = pd.Series([0.500, 0.502, 0.504, 0.957, 0.984, 1.042, 1.102, 1.120, 1.126, 1.131, 1.133, 1.132,
-                         1.133, 1.136, 1.133, 1.135, 1.134, 1.134, 1.135, 1.133, 1.122, 1.102, 0.972, 0.498]*365,
-                                  index = pd.date_range(start="00:00 01/01/2023", freq='1h', periods = 365*24)).resample(f"{int(CONFIG.time_step/60)}min").ffill().values
-                # The retained slots can end before the final hourly weight is fully represented.
+                sched = _daily_draw_profile(CONFIG.time_step)
                 volume = sched * Vw_single * number_of_units * 365 / sched.sum() / CONFIG.time_step  # m3/s
 
             elif self.calculation_method == "DHW calc":

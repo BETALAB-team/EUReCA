@@ -19,7 +19,7 @@ from eureca.config import CONFIG
 import eureca.logs
 from eureca.building.system.pv_system import PV_system
 from eureca.building.weather import WeatherFile
-from eureca.building.thermal_zone import ThermalZone
+from eureca.building.thermal_zone import ThermalZone, _SolarInputs
 from eureca.building.building import Building
 from eureca.building.geometry.surface import Surface, SurfaceInternalMass
 from eureca.building.geometry.polygons import normal_versor_2
@@ -369,22 +369,21 @@ class City():
         self.buildings_info = {}
 
         # Extrusion from the footprint operation
-        for i in self.cityjson.index:
-            id = str(self.cityjson.loc[i]['id']) #  + "_" + str(i[1])
-            self.cityjson.loc[i,"new_id"] = id
-            self.json_buildings[id] = self.cityjson.loc[i].to_dict()
-            bd_data = self.json_buildings[id]
+        self.cityjson["new_id"] = self.cityjson["id"].astype(str)
+        for bd_data in self.cityjson.to_dict("records"):
+            id = bd_data["new_id"]
+            self.json_buildings[id] = bd_data
             try:
-                n_floors = int(self.cityjson.loc[i]['Floors'])
+                n_floors = int(bd_data['Floors'])
             except ValueError:
                 n_floors = 1
-            floor_height = self.cityjson.loc[i]['Height'] / n_floors
+            floor_height = bd_data['Height'] / n_floors
             # https://gis.stackexchange.com/questions/287306/list-all-polygon-vertices-coordinates-using-geopandas
             name = str(bd_data["Name"])#  + "_" + str(i[1])
             try:
-                building_parts = list(self.cityjson.loc[i].geometry.geoms)
+                building_parts = list(bd_data["geometry"].geoms)
             except AttributeError:
-                building_parts = [self.cityjson.loc[i].geometry] # Case for polygon geometry
+                building_parts = [bd_data["geometry"]] # Case for polygon geometry
             surf_counter = 0
             footprint_area = 0.
 
@@ -427,7 +426,7 @@ class City():
                 upper_build_surf=[]
                 upper_soffitto = []
                 z_pav = 0
-                z_soff = self.cityjson.loc[i]['Height']
+                z_soff = bd_data['Height']
                 first_floor_z = floor_height - 0.01 if n_floors == 1 else floor_height
                 normal = normal_versor_2(tuple([tuple(coords[n] + [z_pav]) for n in range(len(coords))]))
                 if normal[2] > 0.:
@@ -538,14 +537,19 @@ class City():
 
             if bd_data["Simulate"]:
                 # Add internal walls and ceilings 3.3 m height
-                floor_height = self.cityjson.loc[i]['Height'] / n_floors
+                floor_height = bd_data['Height'] / n_floors
                 surf_counter = 0
 
                 building_parts_data["single End Use"]["number of floors"] = n_floors
                 building_parts_data["lower End Use"]["number of floors"] = 1
                 building_parts_data["upper End Use"]["number of floors"] = n_floors - 1
 
-                for part_k, part_v in building_parts_data.items():
+                # Keep every exterior face for mutual shading and overlap detection,
+                # but only create internal masses and zones for the selected layout.
+                mixed = bd_data["Lower End Use"] != "" and bd_data["Lower End Use"] != bd_data["Upper End Use"]
+                selected = ("upper End Use", "lower End Use") if mixed else ("single End Use",)
+                for part_k in selected:
+                    part_v = building_parts_data[part_k]
                     for _ in range(1, part_v["number of floors"]):
                         part_v["surfaces objs"].append(SurfaceInternalMass(
                             name=f"Bd {name}: internal surface {part_v['surfaces counter']}",
@@ -584,13 +588,7 @@ class City():
                     )
 
                 
-                if self.cityjson.loc[i]['Lower End Use'] != '' and (self.cityjson.loc[i]['Lower End Use'] != self.cityjson.loc[i]['Upper End Use']):
-                    tz_list = [building_parts_data["upper End Use"]["tz"], building_parts_data["lower End Use"]["tz"]]
-                else:
-                    tz_list = [building_parts_data["single End Use"]["tz"]]
-
-
-                
+                tz_list = [building_parts_data[key]["tz"] for key in selected]
                 self.buildings_info[id] = bd_data
                 self.buildings_objects[id] = Building(name=f"Bd {name}", thermal_zones_list=tz_list,
                                                               model=self.building_model)
@@ -626,8 +624,7 @@ class City():
             italian_el_loads["Index"] = list(self.buildings_info.keys())
             italian_el_loads.set_index("Index", drop=True, inplace = True)
         
-        # iiii=0
-        # jjjj=3608
+        solar = _SolarInputs()
         for bd_id, building_info in self.buildings_info.items():
             # iiii=iiii+1
             building_obj = self.buildings_objects[bd_id]
@@ -682,11 +679,11 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                         use.heat_gains['lighting'],
                     )
                 
-                tz.extract_convective_radiative_latent_electric_load()
+                gains = tz.extract_convective_radiative_latent_electric_load()
                 {
                     "1C": tz.calculate_zone_loads_ISO13790,
                     "2C": tz.calculate_zone_loads_VDI6007
-                }[self.building_model](self.weather_file)
+                }[self.building_model](self.weather_file, _solar=solar, _gains=gains)
 
                 tz.add_temperature_setpoint(use.zone_system['temperature_setpoint'])
                 tz.add_humidity_setpoint(use.zone_system['humidity_setpoint'])
@@ -1141,42 +1138,26 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         toll_dist = CONFIG.urban_shading_tolerances[1]
         toll_theta = CONFIG.urban_shading_tolerances[2]
 
-        # Each surface is compared with all the others
-        # qqq=len(self.__city_surfaces)
-        # qqqq=qqq*(qqq-1)/2
-        # iiii=0
-        # jjjj=0
-        list_of_centroids = [obj._centroid for obj in self.__city_surfaces]
-        plg_kdtree=cKDTree(list_of_centroids)
-        max_number_of_neighborhoods = len(self.__city_surfaces) if len(self.__city_surfaces) < 500 else 500
-        for x in range(len(self.__city_surfaces)):
-            # jjjj=jjjj+1
-            # print(f"{int(10000*jjjj/len(self.__city_surfaces))/100} percent: geometry")
-           
-            # Function to filter using scipy the nearest points (centroids)
-            _, filtered_indices = plg_kdtree.query(list_of_centroids[x], k=max_number_of_neighborhoods)
-            
-            # iiiii=0
-            try:
-                self.__city_surfaces[x].shading_coupled_surfaces
-            except AttributeError:
-                self.__city_surfaces[x].shading_coupled_surfaces = []
-            for y in filtered_indices:
-                # iiii=iiii+1
-                # iiiii=iiiii+1
-                # print(f" {iiii}:{jjjj}//{len(self.__city_surfaces)},{iiiii}:{len(check_indices)}")
+        surfaces = self.__city_surfaces
+        if not surfaces:
+            return
+        centers = np.asarray([surface._centroid for surface in surfaces])
+        tree = cKDTree(centers)
+        for surface in surfaces:
+            if not hasattr(surface, "shading_coupled_surfaces"):
+                surface.shading_coupled_surfaces = []
 
-                try:
-                    self.__city_surfaces[y].shading_coupled_surfaces
-                except AttributeError:
-                    self.__city_surfaces[y].shading_coupled_surfaces = []
-
-                # Calculation of the distance between the centroids of the two surfaces under examination
-                dist = math.sqrt(
-                    (self.__city_surfaces[x]._centroid[0]-self.__city_surfaces[y]._centroid[0])**2 +
-                    (self.__city_surfaces[x]._centroid[1]-self.__city_surfaces[y]._centroid[1])**2
-                )
-
+        # Preserve the original 3D nearest-neighbor order and cap. Both the
+        # overlap and shading tests use *horizontal* distance, even on towers.
+        limit = max(15., toll_dist) if self.shading_calculation else 15.
+        neighbors = min(len(surfaces), 500)
+        for x, center in enumerate(centers):
+            _, indices = tree.query(center, k=neighbors)
+            indices = np.atleast_1d(indices)
+            dx = centers[indices, 0] - center[0]
+            dy = centers[indices, 1] - center[1]
+            for y in indices[(np.abs(dx) < limit) & (np.abs(dy) < limit)]:
+                dist = math.sqrt((center[0]-centers[y, 0])**2 + (center[1]-centers[y, 1])**2)
                 # Reducing the area of the coincidence surfaces
                 if dist < 15.:
                     if self.__city_surfaces[x].check_surface_coincidence(self.__city_surfaces[y]):
@@ -1185,11 +1166,6 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                         self.__city_surfaces[x].reduce_area(intersectionArea)
 
                 # print(f" {int(iiii/jjjj)*100} percent: geometry")
-                try:
-                    self.__city_surfaces[y].shading_coupled_surfaces
-                except AttributeError:
-                    self.__city_surfaces[y].shading_coupled_surfaces = []
-
                 if self.shading_calculation:
                     if dist == 0.0:
                         theta=0

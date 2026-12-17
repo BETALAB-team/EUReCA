@@ -1291,7 +1291,11 @@ class Heating_EN15316(System):
 
 
         self.dhw_tank_solver(dhw_flow, weather,t)
-        heat_flow += self.dhw_capacity_to_tank * CONFIG.ts_per_hour
+        self._dispatch_energy(heat_flow, self.dhw_capacity_to_tank)
+
+    def _dispatch_energy(self, heat_flow, tank_energy):
+        """Convert scalar or hourly space heat (W) and tank input (Wh) to fuel use."""
+        heat_flow = heat_flow + tank_energy * CONFIG.ts_per_hour
 
         total_energy = heat_flow / self.total_efficiency
 
@@ -1713,6 +1717,11 @@ class HeatingFromParams(System):
         '''
         # Corrected efficiency and losses at nominal power
 
+        self.dhw_tank_solver(dhw_flow, weather, t)
+        self._dispatch_energy(heat_flow, self.dhw_capacity_to_tank)
+
+    def _dispatch_energy(self, heat_flow, tank_energy):
+        """Convert scalar or hourly space heat (W) and tank input (Wh) to fuel use."""
         self.oil_consumption = 0
         self.coal_consumption = 0
         self.DH_consumption = 0
@@ -1723,10 +1732,8 @@ class HeatingFromParams(System):
         self.gasoline_consumption = 0
         self.lpg_consumption = 0
 
-        self.dhw_tank_solver(dhw_flow, weather, t)
-
         total_energy = heat_flow / self.total_efficiency
-        dhw_energy_wh = self.dhw_capacity_to_tank / self.dhw_total_efficiency
+        dhw_energy_wh = tank_energy / self.dhw_total_efficiency
 
         if "Oil" in self.fuel_type:
             self.oil_consumption = total_energy / CONFIG.ts_per_hour / fuels_pci["Oil"]

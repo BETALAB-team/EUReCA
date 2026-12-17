@@ -31,6 +31,40 @@ To install a specific version the user can type something like this:
 pip install git+https://github.com/BETALAB-team/EUReCA@v1.0.0-beta
 ``
 
+## Faster hourly building simulations
+
+From a local checkout, install the optional compiler with `python -m pip install -e ".[speed]"`.
+Use a Python version supported by Numba. The benchmark was tested with Python 3.12 and Numba 0.61.2.
+
+`Building.simulate(weather)` automatically uses the compiled solver for complete
+8,760-hour 1C and 2C runs with constant infiltration and mechanical airflow per
+zone, a standard air handling unit without humidity control, no natural
+ventilation, and parameter-based or EN 15316 heating and cooling. Zone humidity
+setpoints, solar thermal, PV and battery dispatch are included. Other configurations
+and environments without Numba use the timestep solver. Pass `accelerated=False`
+for a reference run or to retain per-hour diagnostic logging and custom hooks.
+Floating-point rounding can differ between solvers.
+
+The default result is the same pandas DataFrame. For downstream calculations,
+`building.simulate(weather, return_arrays=True)` returns a dictionary keyed by
+metric. Each value has one row per timestep and one column per zone in building
+order, or one column for building totals. This avoids DataFrame construction
+unless file export is requested.
+
+Run the two benchmarks from the checkout root.
+
+```sh
+python benchmarks/annual_building.py 1C
+python benchmarks/annual_building.py 2C
+```
+
+Each command sets up the example district's two-zone RB3 building, checks all
+hourly outputs against the timestep solver, and times 31 warm runs. Timings
+include 1,200 warm-up steps and 8,760 reported hours. Weather and building setup,
+load preparation and file export are outside the timed call. The first call
+can take several seconds to compile. Keep the process alive across buildings to
+reuse the compiled functions.
+
 ## Preparing and run a simulation
 ### Input files
 

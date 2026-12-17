@@ -1,0 +1,3 @@
+__pycache__/
+# Repeat runs regenerate the same input as stock-results/synthetic-1000.geojson.
+stock-results/*/synthetic-1000.geojson

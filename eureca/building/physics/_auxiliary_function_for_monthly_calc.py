@@ -6,11 +6,20 @@ __license__ = "MIT"
 __version__ = "0.1"
 __maintainer__ = "Enrico Prataviera"
 
+from functools import lru_cache
 from numbers import Integral
+
+import numpy as np
 
 import pandas as pd
 
 from eureca_building.config import CONFIG
+
+
+@lru_cache(maxsize=8)
+def _legacy_months(seconds):
+    """Integer month labels shared by annual vectors on the same legacy grid."""
+    return pd.date_range("2023-01-01", "2023-12-31 23:00", freq=f"{seconds}s").month.to_numpy()
 
 
 def get_monthly_value_from_annual_vector(
@@ -44,6 +53,11 @@ def get_monthly_value_from_annual_vector(
     if timestamps is None:
         if time_step_seconds is not None:
             raise ValueError("time_step_seconds requires explicit timestamps")
+        if (method == "integral" and isinstance(array, np.ndarray)
+                and array.ndim == 1 and array.dtype == np.float64):
+            months = _legacy_months(CONFIG.time_step)
+            if len(months) == len(array):
+                return pd.Series(array).groupby(months).sum().to_numpy() * CONFIG.time_step
         timestamps = pd.date_range(
             start="01/01/2023 00:00",
             end="31/12/2023 23:00",

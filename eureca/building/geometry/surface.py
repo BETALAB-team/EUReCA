@@ -575,22 +575,11 @@ class Surface:
             raise ValueError(
                 f"ERROR Surface class, surface {self.name}, check_surface_coincidence. other_surface is not a Surface object: otherSurface {other_surface}")
 
-        # Check the coincidence of two surface looking firstly at the coplanarity
-        # of the points and then the direction of the normals vectors
-
-        flagPoints = False
+        # Coplanarity is expensive and only relevant for opposing faces.
+        if not np.linalg.norm(self._normal + other_surface._normal) < 0.2:
+            return False
         plane = list(self._vertices)
-
-        # Coplanarity test
-        for i in other_surface._vertices:
-            if check_complanarity(plane + [i], precision=5):
-                flagPoints = True
-
-        # Normal vector test
-        flagNormal = False
-        if np.linalg.norm(self._normal + other_surface._normal) < 0.2:
-            flagNormal = True
-        return (flagNormal and flagPoints)
+        return any(check_complanarity(plane + [v], precision=5) for v in other_surface._vertices)
 
     def calculate_intersection_area(self, other_surface):
         """Return the area of the first clipped overlap on this surface's plane.

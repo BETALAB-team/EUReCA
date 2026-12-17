@@ -8,6 +8,7 @@ the collector is sized based on the BOSCH manual for albany, NY
 """
 from eureca_building.weather import WeatherFile
 import numpy as np
+import pandas as pd
 
 
 '''The Class defining a flat plate collector coupled with thermal storage tank'''
@@ -48,7 +49,10 @@ class SolarThermal_Collector():
         self.weather_md=weatherobject._epw_general_data
         self.Collector_parameters=Collector_parameters
         city_irrad= weatherobject.general_data['yearly_solar_irradiation']/1000
-        Air_temperature=self.weather['temp_air']
+        temperatures = self.weather["temp_air"]
+        # Keep the weather index on the result, without aligning every
+        # intermediate array through pandas during collector sizing.
+        Air_temperature = np.asarray(temperatures)
         Albany_city_convert=1569/city_irrad
         dhw=dhw
         slope_sizing=0.0104*Albany_city_convert
@@ -93,6 +97,10 @@ class SolarThermal_Collector():
             Absorbed_heat=max_Area*poa_global*Efficiency # W 
             
             self.gained_heat+=Absorbed_heat
+
+        if isinstance(temperatures, pd.Series) and self._surfaces:
+            self.gained_heat = pd.Series(self.gained_heat, index=temperatures.index,
+                                         name=temperatures.name)
             
  
         

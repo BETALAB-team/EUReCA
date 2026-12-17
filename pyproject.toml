@@ -34,6 +34,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+speed = ["numba>=0.60"]
 dev = [
     "matplotlib",
     "setuptools",
