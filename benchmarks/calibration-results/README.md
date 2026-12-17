@@ -186,3 +186,48 @@ With all three changes, 900 heating falls to 1.824 and 1.683 MWh (1C and
 2C), while cooling rises to 3.223 and 2.931 MWh. Case 600 heating becomes
 3.990 and 4.180 MWh. The 1C value is just below the lower peer limit.
 All these variants are benchmark diagnostics only.
+
+## Interior solar distribution and free-floating temperatures
+
+Run `python benchmarks/solar_distribution.py --out solar-distribution.json`.
+The [results](solar-distribution.json) include 44 scenarios, each simulated
+with thermostats and again with HVAC disabled. Each case checks annual
+heating and cooling, hourly load peaks, and minimum, mean and maximum
+free-floating air temperature against Buildings v9.1.0
+[600FF](https://github.com/lbl-srg/modelica-buildings/blob/v9.1.0/Buildings/ThermalZones/Detailed/Validation/BESTEST/Cases6xx/Case600FF.mo)
+and [900FF](https://github.com/lbl-srg/modelica-buildings/blob/v9.1.0/Buildings/ThermalZones/Detailed/Validation/BESTEST/Cases9xx/Case900FF.mo)
+and the controlled cases above. Temperatures are hourly solver outputs,
+so the extremes can differ from moving hourly averages. Peer ranges are
+diagnostic comparisons, not certification or independent field validation.
+
+The simplest 2C configuration meeting all 14 comparisons retained the
+original window optics and solar split. It used the Denver mean-pressure
+density for infiltration only, U = 2.10 W/(m² K) with optical profiles
+held fixed, and the mirrored floor finish. The same assumptions gave the
+following results for both models (`pressure_glazing_floor`).
+
+| Case | Model | Heat MWh | Cool MWh | Peak heat kW | Peak cool kW | Min °C | Mean °C | Max °C | In range |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 600 | 1C | 4.055 | 5.674 | 2.985 | 6.184 | −11.66 | 25.50 | 66.04 | 6/7 |
+| 600 | 2C | 4.246 | 5.741 | 3.127 | 6.044 | −12.13 | 25.27 | 64.74 | 7/7 |
+| 900 | 1C | 1.918 | 2.920 | 2.643 | 3.316 | −2.05 | 25.52 | 46.40 | 3/7 |
+| 900 | 2C | 1.773 | 2.650 | 2.627 | 2.929 | 1.28 | 25.29 | 44.95 | 7/7 |
+
+In the allocated variants, [BESTEST table 5-13](https://publications.anl.gov/anlpubs/2020/05/158451.pdf#page=42)
+assigns 64.2% of transmitted light to the floor, 32.3% to the remaining
+surfaces and 3.5% to escape. Only the 2C box has a distinct floor node.
+For 1C, replace the existing ISO window loss on transmitted light with 3.5%
+and preserve its mass share. Neither change redistributes inward heat from
+glass absorption. With the earlier tabulated optics, nominal density and
+glazing/floor changes, this lowers 900 2C cooling from 2.831 to 2.710 MWh
+but moves heating only from 1.869 to 1.866 MWh. Solar allocation alone
+does not account for the original heating excess.
+
+For the 1C upper bound, replace the mirrored floor response with the
+physical finish's full areal heat capacity (19.5 or 112 kJ/(m² K)) before
+computing the effective mass area. With the pressure and glazing assumptions
+above, 900 heating and cooling fall to 1.724 and 2.677 MWh. Its minimum
+temperature is still −0.04 °C against 0.6–2.2 °C. In 600 the heating peak
+is 2.980 kW against 3.020–3.359 kW. All other checks pass. This bounds
+the sensitivity to accessible storage, without establishing that all the
+finish participates on an hourly time scale. Production defaults stay unchanged.

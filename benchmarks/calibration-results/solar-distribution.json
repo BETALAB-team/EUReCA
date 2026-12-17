@@ -1,0 +1,595 @@
+{
+  "free_float_peer_ranges": {
+    "600": {
+      "min_C": [
+        -13.8,
+        -9.9
+      ],
+      "mean_C": [
+        24.3,
+        26.1
+      ],
+      "max_C": [
+        62.4,
+        68.4
+      ]
+    },
+    "900": {
+      "min_C": [
+        0.6,
+        2.2
+      ],
+      "mean_C": [
+        24.5,
+        25.7
+      ],
+      "max_C": [
+        43.3,
+        46.0
+      ]
+    }
+  },
+  "runs": {
+    "600": {
+      "1C": {
+        "baseline": {
+          "heating_MWh": 4.967356856394234,
+          "cooling_MWh": 5.661881624563789,
+          "peak_heating_kW": 3.3717931367918594,
+          "peak_cooling_kW": 6.217688619616976,
+          "min_C": -13.045682958504116,
+          "mean_C": 23.8829922805193,
+          "max_C": 67.82487147676837,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "mean_C"
+          ]
+        },
+        "baseline_allocated": {
+          "heating_MWh": 4.975316216796456,
+          "cooling_MWh": 5.567658233846923,
+          "peak_heating_kW": 3.3719316712854006,
+          "peak_cooling_kW": 6.122968853307231,
+          "min_C": -13.054470185819412,
+          "mean_C": 23.74637816641436,
+          "max_C": 67.11016808128554,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "mean_C"
+          ]
+        },
+        "glazing_floor": {
+          "heating_MWh": 4.284799740871881,
+          "cooling_MWh": 5.597037998849967,
+          "peak_heating_kW": 3.1113676557635728,
+          "peak_cooling_kW": 6.148141097362484,
+          "min_C": -11.896674366291283,
+          "mean_C": 24.954608715583976,
+          "max_C": 64.80577759268994,
+          "outside_ranges": []
+        },
+        "glazing_floor_allocated": {
+          "heating_MWh": 4.296142224927114,
+          "cooling_MWh": 5.47181922826256,
+          "peak_heating_kW": 3.1119661310555227,
+          "peak_cooling_kW": 6.023157216426198,
+          "min_C": -11.917393640290214,
+          "mean_C": 24.759640699371147,
+          "max_C": 63.899849925859215,
+          "outside_ranges": []
+        },
+        "pressure_glazing_floor": {
+          "heating_MWh": 4.055486197737373,
+          "cooling_MWh": 5.674481662291539,
+          "peak_heating_kW": 2.9849910849948054,
+          "peak_cooling_kW": 6.183723659508643,
+          "min_C": -11.658984821077942,
+          "mean_C": 25.49951769075442,
+          "max_C": 66.04088200008587,
+          "outside_ranges": [
+            "peak_heating_kW"
+          ]
+        },
+        "pressure_glazing_floor_allocated": {
+          "heating_MWh": 4.066153240968941,
+          "cooling_MWh": 5.548128108072763,
+          "peak_heating_kW": 2.9858971932719256,
+          "peak_cooling_kW": 6.058731450370342,
+          "min_C": -11.6815201250851,
+          "mean_C": 25.29700383940925,
+          "max_C": 65.10232141176971,
+          "outside_ranges": [
+            "peak_heating_kW"
+          ]
+        },
+        "all_three": {
+          "heating_MWh": 4.216997468853195,
+          "cooling_MWh": 5.947673883764521,
+          "peak_heating_kW": 3.1099580658623127,
+          "peak_cooling_kW": 6.1042347800356165,
+          "min_C": -11.754788251544607,
+          "mean_C": 25.57766693120793,
+          "max_C": 64.63985281585924,
+          "outside_ranges": []
+        },
+        "all_three_allocated": {
+          "heating_MWh": 4.22906572962317,
+          "cooling_MWh": 5.812338262977281,
+          "peak_heating_kW": 3.1108805806416653,
+          "peak_cooling_kW": 5.980519859861455,
+          "min_C": -11.778476077771995,
+          "mean_C": 25.367614079654306,
+          "max_C": 63.910824322987764,
+          "outside_ranges": []
+        },
+        "pressure_all_three": {
+          "heating_MWh": 3.989758003084812,
+          "cooling_MWh": 6.029132337470908,
+          "peak_heating_kW": 2.984024008626574,
+          "peak_cooling_kW": 6.1398093157635465,
+          "min_C": -11.504577142090255,
+          "mean_C": 26.146690090152063,
+          "max_C": 65.6931354101694,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "mean_C"
+          ]
+        },
+        "pressure_all_three_allocated": {
+          "heating_MWh": 4.001050021201405,
+          "cooling_MWh": 5.892389841863864,
+          "peak_heating_kW": 2.984563985670209,
+          "peak_cooling_kW": 6.01608627257559,
+          "min_C": -11.530348702826425,
+          "mean_C": 25.928507576012294,
+          "max_C": 64.94411059212513,
+          "outside_ranges": [
+            "peak_heating_kW"
+          ]
+        },
+        "full_floor_bound": {
+          "heating_MWh": 4.206573428089513,
+          "cooling_MWh": 5.783064268487121,
+          "peak_heating_kW": 3.1062185269456406,
+          "peak_cooling_kW": 5.954933548003362,
+          "min_C": -11.704659468241253,
+          "mean_C": 25.367614079654235,
+          "max_C": 63.532501504529336,
+          "outside_ranges": []
+        },
+        "pressure_full_floor_bound": {
+          "heating_MWh": 4.033573530671711,
+          "cooling_MWh": 5.6458788909689686,
+          "peak_heating_kW": 2.9802036077223475,
+          "peak_cooling_kW": 6.158058692496683,
+          "min_C": -11.584915626620022,
+          "mean_C": 25.499517690754324,
+          "max_C": 65.56066332034258,
+          "outside_ranges": [
+            "peak_heating_kW"
+          ]
+        }
+      },
+      "2C": {
+        "baseline": {
+          "heating_MWh": 5.311911631913275,
+          "cooling_MWh": 5.805225704162319,
+          "peak_heating_kW": 3.5711415144235317,
+          "peak_cooling_kW": 6.189606010876537,
+          "min_C": -13.66431282302043,
+          "mean_C": 23.60856173252607,
+          "max_C": 67.3638452020998,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "mean_C"
+          ]
+        },
+        "baseline_allocated": {
+          "heating_MWh": 5.30924760299462,
+          "cooling_MWh": 5.698096683507543,
+          "peak_heating_kW": 3.5706872231140743,
+          "peak_cooling_kW": 6.078733624824444,
+          "min_C": -13.665194766633252,
+          "mean_C": 23.47926091238843,
+          "max_C": 66.66663128929812,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "mean_C"
+          ]
+        },
+        "glazing_floor": {
+          "heating_MWh": 4.474322152315143,
+          "cooling_MWh": 5.663466386404718,
+          "peak_heating_kW": 3.2525971358062304,
+          "peak_cooling_kW": 6.008508387529311,
+          "min_C": -12.335630654111998,
+          "mean_C": 24.755429364464412,
+          "max_C": 63.79292721647438,
+          "outside_ranges": []
+        },
+        "glazing_floor_allocated": {
+          "heating_MWh": 4.440445351199567,
+          "cooling_MWh": 5.499227650621413,
+          "peak_heating_kW": 3.2466048877829428,
+          "peak_cooling_kW": 5.8106549130247185,
+          "min_C": -12.321672447048144,
+          "mean_C": 24.596140107456776,
+          "max_C": 62.90011526168788,
+          "outside_ranges": []
+        },
+        "pressure_glazing_floor": {
+          "heating_MWh": 4.245639432194328,
+          "cooling_MWh": 5.740790452434996,
+          "peak_heating_kW": 3.1266177399173465,
+          "peak_cooling_kW": 6.044325049336778,
+          "min_C": -12.133041277854785,
+          "mean_C": 25.267990723531884,
+          "max_C": 64.74220918934324,
+          "outside_ranges": []
+        },
+        "pressure_glazing_floor_allocated": {
+          "heating_MWh": 4.212059455081571,
+          "cooling_MWh": 5.576407345091897,
+          "peak_heating_kW": 3.1202303693605153,
+          "peak_cooling_kW": 5.846432446565657,
+          "min_C": -12.11907615416165,
+          "mean_C": 25.102819261416133,
+          "max_C": 63.89732353966041,
+          "outside_ranges": []
+        },
+        "all_three": {
+          "heating_MWh": 4.407277462452744,
+          "cooling_MWh": 5.989532884113577,
+          "peak_heating_kW": 3.2506209609490124,
+          "peak_cooling_kW": 5.970661354664344,
+          "min_C": -12.202306815587889,
+          "mean_C": 25.317405042054784,
+          "max_C": 63.890453261605636,
+          "outside_ranges": []
+        },
+        "all_three_allocated": {
+          "heating_MWh": 4.3736087919857765,
+          "cooling_MWh": 5.815171013550718,
+          "peak_heating_kW": 3.2442858231772553,
+          "peak_cooling_kW": 5.774043187078037,
+          "min_C": -12.18634600851058,
+          "mean_C": 25.145791444572275,
+          "max_C": 62.89652156501354,
+          "outside_ranges": []
+        },
+        "pressure_all_three": {
+          "heating_MWh": 4.180280729419705,
+          "cooling_MWh": 6.070490809220446,
+          "peak_heating_kW": 3.124625898441761,
+          "peak_cooling_kW": 6.006468314815007,
+          "min_C": -11.988971076271662,
+          "mean_C": 25.85071893813233,
+          "max_C": 64.84332955482986,
+          "outside_ranges": []
+        },
+        "pressure_all_three_allocated": {
+          "heating_MWh": 4.146823465749056,
+          "cooling_MWh": 5.895760812332687,
+          "peak_heating_kW": 3.1179467852549667,
+          "peak_cooling_kW": 5.809811358071332,
+          "min_C": -11.972998363866864,
+          "mean_C": 25.672768024507498,
+          "max_C": 63.896133210189056,
+          "outside_ranges": []
+        }
+      }
+    },
+    "900": {
+      "1C": {
+        "baseline": {
+          "heating_MWh": 2.6218988529548115,
+          "cooling_MWh": 2.7088903831106586,
+          "peak_heating_kW": 2.977805218026018,
+          "peak_cooling_kW": 3.3838918973752516,
+          "min_C": -4.510534301088031,
+          "mean_C": 23.900743550532262,
+          "max_C": 45.41594597092612,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "peak_cooling_kW",
+            "min_C",
+            "mean_C"
+          ]
+        },
+        "baseline_allocated": {
+          "heating_MWh": 2.64626898755495,
+          "cooling_MWh": 2.6424004781537254,
+          "peak_heating_kW": 2.978446004615572,
+          "peak_cooling_kW": 3.3426210412728334,
+          "min_C": -4.558897740145724,
+          "mean_C": 23.763935069750744,
+          "max_C": 45.18727359990517,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "min_C",
+            "mean_C"
+          ]
+        },
+        "glazing_floor": {
+          "heating_MWh": 2.1097038628410028,
+          "cooling_MWh": 2.8190149388874057,
+          "peak_heating_kW": 2.7552062936181985,
+          "peak_cooling_kW": 3.310435675142881,
+          "min_C": -2.6073099884544497,
+          "mean_C": 24.97538797753008,
+          "max_C": 45.84536216178944,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C"
+          ]
+        },
+        "glazing_floor_allocated": {
+          "heating_MWh": 2.140575563097117,
+          "cooling_MWh": 2.7280681676651493,
+          "peak_heating_kW": 2.7562219116633186,
+          "peak_cooling_kW": 3.2565858429679846,
+          "min_C": -2.6883839239607505,
+          "mean_C": 24.780120808311402,
+          "max_C": 45.53589673241328,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C"
+          ]
+        },
+        "pressure_glazing_floor": {
+          "heating_MWh": 1.9175414926850447,
+          "cooling_MWh": 2.92008328797411,
+          "peak_heating_kW": 2.6429296886814866,
+          "peak_cooling_kW": 3.316247957009041,
+          "min_C": -2.04510559066862,
+          "mean_C": 25.521850098989983,
+          "max_C": 46.39905719747135,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C",
+            "max_C"
+          ]
+        },
+        "pressure_glazing_floor_allocated": {
+          "heating_MWh": 1.946652444747078,
+          "cooling_MWh": 2.8267576571575206,
+          "peak_heating_kW": 2.6439471753972392,
+          "peak_cooling_kW": 3.2472232916378596,
+          "min_C": -2.1318855701961716,
+          "mean_C": 25.319015144869226,
+          "max_C": 46.08078446335858,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C",
+            "max_C"
+          ]
+        },
+        "all_three": {
+          "heating_MWh": 2.0124802999123714,
+          "cooling_MWh": 3.1161744529200313,
+          "peak_heating_kW": 2.7458062103757586,
+          "peak_cooling_kW": 3.372390534325292,
+          "min_C": -2.268149048382888,
+          "mean_C": 25.599461516038176,
+          "max_C": 46.4917766426134,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C",
+            "max_C"
+          ]
+        },
+        "all_three_allocated": {
+          "heating_MWh": 2.0444732262304903,
+          "cooling_MWh": 3.0159917912424707,
+          "peak_heating_kW": 2.746965853225668,
+          "peak_cooling_kW": 3.316707490955455,
+          "min_C": -2.356594378512249,
+          "mean_C": 25.389086365765262,
+          "max_C": 46.16448658193308,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C",
+            "max_C"
+          ]
+        },
+        "pressure_all_three": {
+          "heating_MWh": 1.8238085836181606,
+          "cooling_MWh": 3.2231836514795864,
+          "peak_heating_kW": 2.6335287322476306,
+          "peak_cooling_kW": 3.3619750226301566,
+          "min_C": -1.6929622661909514,
+          "mean_C": 26.170110265088418,
+          "max_C": 47.07265179143773,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C",
+            "mean_C",
+            "max_C"
+          ]
+        },
+        "pressure_all_three_allocated": {
+          "heating_MWh": 1.8538156270842303,
+          "cooling_MWh": 3.1201227039932458,
+          "peak_heating_kW": 2.6346889720972184,
+          "peak_cooling_kW": 3.306714295457842,
+          "min_C": -1.7873954724715282,
+          "mean_C": 25.951581804187914,
+          "max_C": 46.735860036358375,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C",
+            "mean_C",
+            "max_C"
+          ]
+        },
+        "full_floor_bound": {
+          "heating_MWh": 1.848084837904285,
+          "cooling_MWh": 2.7770007418604843,
+          "peak_heating_kW": 2.6849889185859572,
+          "peak_cooling_kW": 3.057579533465654,
+          "min_C": -0.4329537574173308,
+          "mean_C": 25.38908636576524,
+          "max_C": 44.92439451350652,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh",
+            "min_C"
+          ]
+        },
+        "pressure_full_floor_bound": {
+          "heating_MWh": 1.7240312874286678,
+          "cooling_MWh": 2.6771593089110612,
+          "peak_heating_kW": 2.5839417477794395,
+          "peak_cooling_kW": 3.0402035397498985,
+          "min_C": -0.03975607381233304,
+          "mean_C": 25.521850098989994,
+          "max_C": 45.11247494355021,
+          "outside_ranges": [
+            "min_C"
+          ]
+        }
+      },
+      "2C": {
+        "baseline": {
+          "heating_MWh": 2.5946432472277294,
+          "cooling_MWh": 2.4654351841958184,
+          "peak_heating_kW": 3.0432691389950977,
+          "peak_cooling_kW": 3.1202253515721203,
+          "min_C": -2.570790084291786,
+          "mean_C": 23.62603651978331,
+          "max_C": 44.17046121277246,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "min_C",
+            "mean_C"
+          ]
+        },
+        "baseline_allocated": {
+          "heating_MWh": 2.624657463485748,
+          "cooling_MWh": 2.4089515486280657,
+          "peak_heating_kW": 3.0448209073588477,
+          "peak_cooling_kW": 3.093379667296789,
+          "min_C": -2.629550806494722,
+          "mean_C": 23.496178973698655,
+          "max_C": 43.94696283267719,
+          "outside_ranges": [
+            "heating_MWh",
+            "peak_heating_kW",
+            "min_C",
+            "mean_C"
+          ]
+        },
+        "glazing_floor": {
+          "heating_MWh": 1.962060888909924,
+          "cooling_MWh": 2.5556705083716,
+          "peak_heating_kW": 2.7393996458855834,
+          "peak_cooling_kW": 2.942287120202278,
+          "min_C": 0.6756829568191982,
+          "mean_C": 24.776027377027383,
+          "max_C": 44.397789576780575,
+          "outside_ranges": [
+            "heating_MWh"
+          ]
+        },
+        "glazing_floor_allocated": {
+          "heating_MWh": 1.9588390280114703,
+          "cooling_MWh": 2.4434860030514516,
+          "peak_heating_kW": 2.729239044544631,
+          "peak_cooling_kW": 2.8053664750744938,
+          "min_C": 0.6717621603283765,
+          "mean_C": 24.616091014820622,
+          "max_C": 43.77857529418089,
+          "outside_ranges": [
+            "heating_MWh"
+          ]
+        },
+        "pressure_glazing_floor": {
+          "heating_MWh": 1.772822724749608,
+          "cooling_MWh": 2.650374328470013,
+          "peak_heating_kW": 2.626714650778107,
+          "peak_cooling_kW": 2.929460254224845,
+          "min_C": 1.283094904522454,
+          "mean_C": 25.290105596166054,
+          "max_C": 44.94772953860122,
+          "outside_ranges": []
+        },
+        "pressure_glazing_floor_allocated": {
+          "heating_MWh": 1.76880443759604,
+          "cooling_MWh": 2.534214349805246,
+          "peak_heating_kW": 2.616530385942712,
+          "peak_cooling_kW": 2.7905492615160763,
+          "min_C": 1.276217029282157,
+          "mean_C": 25.12425443186259,
+          "max_C": 44.334730560134616,
+          "outside_ranges": []
+        },
+        "all_three": {
+          "heating_MWh": 1.8687487813054677,
+          "cooling_MWh": 2.830782241124744,
+          "peak_heating_kW": 2.71945034794586,
+          "peak_cooling_kW": 2.9897774538963113,
+          "min_C": 0.9690230969545438,
+          "mean_C": 25.33905776266482,
+          "max_C": 44.96685661034842,
+          "outside_ranges": [
+            "heating_MWh",
+            "cooling_MWh"
+          ]
+        },
+        "all_three_allocated": {
+          "heating_MWh": 1.8660222320459814,
+          "cooling_MWh": 2.7097612759304726,
+          "peak_heating_kW": 2.707792194231682,
+          "peak_cooling_kW": 2.841203509095945,
+          "min_C": 0.9614940961623346,
+          "mean_C": 25.166746992923134,
+          "max_C": 44.32864823300045,
+          "outside_ranges": [
+            "heating_MWh"
+          ]
+        },
+        "pressure_all_three": {
+          "heating_MWh": 1.6827232936494823,
+          "cooling_MWh": 2.9315262392114705,
+          "peak_heating_kW": 2.6067448446356885,
+          "peak_cooling_kW": 2.976852343296985,
+          "min_C": 1.5849008866483056,
+          "mean_C": 25.873958096671704,
+          "max_C": 45.5051048592353,
+          "outside_ranges": [
+            "cooling_MWh",
+            "mean_C"
+          ]
+        },
+        "pressure_all_three_allocated": {
+          "heating_MWh": 1.6793168609721654,
+          "cooling_MWh": 2.806626407648023,
+          "peak_heating_kW": 2.5950678768363105,
+          "peak_cooling_kW": 2.826385173886647,
+          "min_C": 1.5742177960126649,
+          "mean_C": 25.69527489174336,
+          "max_C": 44.855371985882186,
+          "outside_ranges": [
+            "cooling_MWh"
+          ]
+        }
+      }
+    }
+  }
+}

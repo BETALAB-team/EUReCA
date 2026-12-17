@@ -129,32 +129,39 @@ def flexlab():
     return zone
 
 
-def compile_series(kernel):
+def compile_series(kernel, *, temperature=False):
     @njit
     def series(network, state, outdoor, loads, low, high, areas, warmup):
-        power = np.empty(len(outdoor))
-        for i in range(-warmup, len(power)):
+        output = np.empty(len(outdoor))
+        for i in range(-warmup, len(output)):
             limits = (low[i], high[i], np.inf, -np.inf)
             air, outer, inner, _, q = kernel(network, state, outdoor[i], 26.,
                                              loads[i], limits, areas)
             state = (air, outer, inner)
             if i >= 0:
-                power[i] = q
-        return power
+                output[i] = air if temperature else q
+        return output
     return series
 
 
 SOLVERS = {"1C": compile_series(_annual._iso), "2C": compile_series(_annual._vdi)}
 
 
-def simulate(z, model, outdoor, equivalent, conductance, gains, low, high, warmup=0):
-    """Run the production Numba sensible kernels with unlimited convective HVAC."""
+FREE_FLOAT = {"1C": compile_series(_annual._iso, temperature=True),
+              "2C": compile_series(_annual._vdi, temperature=True)}
+
+
+def simulate(z, model, outdoor, equivalent, conductance, gains, low, high, warmup=0,
+             *, free_float=False):
+    """Return sensible power in W, or unconditioned air temperature in °C."""
     z.heating_sigma = z.cooling_sigma = {"1C": (0., 1.), "2C": (0., 0., 1.)}
     network = _annual._network(z, model, conductance, 0., 3600.)
     state = (float(z.Ta0), float(z.Tm0[0]), float(z.Tm0[1]))
     loads = np.column_stack((*gains, equivalent))
-    return SOLVERS[model](network, state, outdoor, loads, low, high,
-                          (z.Aaw_tot, z.Araum_tot), warmup)
+    if free_float:
+        low, high = np.full(len(outdoor), -np.inf), np.full(len(outdoor), np.inf)
+    solver = FREE_FLOAT[model] if free_float else SOLVERS[model]
+    return solver(network, state, outdoor, loads, low, high, (z.Aaw_tot, z.Araum_tot), warmup)
 
 
 def predict(zone, model, data, params):
@@ -231,7 +238,8 @@ PEERS = {
 
 
 def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=False,
-            window_u=2.7, solar=None):
+            window_u=2.7, solar=None, redistribute=None, free_float=False,
+            full_floor_capacity=False):
     """Keep the nominal case fixed unless running an explicit sensitivity check."""
     heavy = case == 900
     inner = ([(.0615, .04, 1400., 10.), (.1, .510, 1000., 1400.)] if heavy else
@@ -244,6 +252,11 @@ def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=Fals
     # faces. Mirror the finish across its insulated backing for a sensitivity
     # run only. The physical finish thickness in the loss term stays unchanged.
     floor = assembly("floor", [finish, finish] if mirror_floor else [finish], "IntFloor")
+    if full_floor_capacity:
+        if model != "1C" or mirror_floor:
+            raise ValueError("Full floor capacity replaces the 1C floor approximation")
+        # Upper bound on accessible storage in the physical finish, J/(m² K).
+        floor.k_est = finish[0] * finish[2] * finish[3]
     glass = SimpleWindow("double", window_u, .789, frame_factor=.001,
                          shading_coef_int=1., shading_coef_ext=1.)
     z = box(8., 6., 2.7, [wall]*4, roof, floor, glass, 12.)
@@ -257,9 +270,16 @@ def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=Fals
         z.calculate_zone_loads_VDI6007(weather, _gains=gains, _solar=solar)
         forcing = (z.Q_il_kon_I, z.Q_il_str_aw, z.Q_il_str_iw)
         equivalent = np.asarray(z.theta_eq_tot)
+    if redistribute is not None:
+        forcing = redistribute(z, model, weather, solar, forcing)
     conductance = 48 / ((1.007 if heavy else 1.003)/.04 + finish[0]/finish[1] + .21)
     conductance += z._volume*.414/3600 * 1000 * infiltration_density
     z.reset_init_values(T=20.)
+    if free_float:
+        temperature = simulate(z, model, outdoor, equivalent, conductance, forcing,
+                               None, None, warmup=1200, free_float=True)
+        return dict(min_C=float(temperature.min()), mean_C=float(temperature.mean()),
+                    max_C=float(temperature.max()))
     power = simulate(z, model, outdoor, equivalent, conductance, forcing,
                      np.full(8760, 20.), np.full(8760, 27.), warmup=1200)
     heat, cool = np.maximum(power, 0), np.maximum(-power, 0)

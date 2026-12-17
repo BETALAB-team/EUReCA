@@ -93,3 +93,37 @@ def test_heating_attribution_shares_interactions():
     # A two-unit solar effect plus a six-unit glazing/floor interaction.
     result = attribution([10., 8., 10., 8., 10., 8., 4., 2.])
     assert result == pytest.approx({"solar": 2., "glazing": 3., "floor": 3.})
+
+
+@pytest.mark.parametrize("model", ["1C", "2C"])
+def test_free_float_ignores_thermostat(model):
+    zone = flexlab()
+    zone.reset_init_values(T=20.)
+    outdoor = np.full(12, 20.)
+    zeros = np.zeros(12)
+    args = (zone, model, outdoor, outdoor, 20.)
+    limits = (outdoor + 4, outdoor + 5)
+    air = simulate(*args, (zeros, zeros, zeros), *limits, free_float=True)
+    np.testing.assert_allclose(air, outdoor, atol=1e-8)
+    warmed = simulate(*args, (zeros + 100., zeros, zeros), *limits, free_float=True)
+    assert 20. < warmed[0] < warmed[-1] < 24.
+
+
+@pytest.mark.parametrize("model", ["1C", "2C"])
+def test_interior_solar_budget(model):
+    from types import SimpleNamespace
+    from solar_distribution import interior_solar
+
+    south = SimpleNamespace(_area=21.6, _glazed_area=12., window=SimpleNamespace(_frame_factor=0.))
+    zone = SimpleNamespace(_surface_list=[south], Araum_tot=171.6, Aaw_tot=123.6,
+                           Htr_w=32.4, Atot=171.6)
+    weather = SimpleNamespace(hourly_data_irradiances={0: {90: {}}})
+    solar = SimpleNamespace(transmitted=lambda *args: (np.array([0., 100.]), np.ones(2)))
+    light = np.array([0., 1200.])
+    loss = zone.Htr_w / (9.1 * zone.Atot) if model == "1C" else 0.
+    share = .5 if model == "1C" else 48 / 150
+    forcing = (80., 30. + (1 - share - loss)*light, 90. + share*light)
+    air, surface, mass = interior_solar(zone, model, weather, solar, forcing)
+    assert air == 80.
+    np.testing.assert_allclose(surface + mass, 120. + .965*light)
+    np.testing.assert_allclose(mass, 90. + (.5 if model == "1C" else .642)*light)
