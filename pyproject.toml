@@ -37,6 +37,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+geodata = ["pyogrio>=0.8", "shapely>=2", "geopandas>=0.14"]
 dev = [
     "setuptools",
     "pytest",
@@ -54,6 +55,10 @@ packages  = [
 "eureca.building.physics",
 "eureca.building.system",
 "eureca.city",
+"eureca.city.preprocess",
 "eureca_building",
 "eureca_ubem",
 ]
+
+[tool.setuptools.package-data]
+"eureca.city.preprocess" = ["boundary.html"]

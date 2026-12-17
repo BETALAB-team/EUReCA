@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EUReCA · Study boundary</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<style>
+*{box-sizing:border-box} body{margin:0;color:#153832;font:16px/1.45 system-ui,sans-serif}
+main{display:grid;grid-template-columns:19rem 1fr;height:100dvh} aside{padding:1.6rem;background:#fafbf8;display:flex;flex-direction:column;gap:1rem}
+h1,p{margin:0} h1{font-size:1.65rem;line-height:1.2} header{display:grid;gap:.45rem}
+small{font-weight:650;letter-spacing:.07em;color:#386b60} #map{background:#dde7df;min-height:0}
+button{font:inherit;padding:.6rem .8rem;border:1px solid #aebfb7;border-radius:.35rem;background:white;color:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:default} .primary{background:#196555;color:white;border-color:#196555;font-weight:600}
+.controls{display:flex;flex-wrap:wrap;gap:.4rem} #status{font-size:.9rem;min-height:1.5rem}
+@media(max-width:650px){main{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{padding:1rem;gap:.5rem}h1{font-size:1.35rem}}
+</style>
+</head>
+<body><main><aside>
+<header><small>EUReCA</small><h1>Draw the study boundary</h1></header>
+<p>Pan and zoom to your district. Click each corner, then use the boundary to prepare its buildings.</p>
+<div class="controls"><button id="undo" disabled>Undo corner</button><button id="clear" disabled>Clear</button></div>
+<button id="use" class="primary" disabled>Use boundary</button><button id="cancel">Cancel</button>
+<p id="status" role="status">Loading map…</p>
+</aside><div id="map" aria-label="Study area map"></div></main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script>
+const button = id => document.getElementById(id);
+const statusText = button('status'), corners = [];
+let busy = false;
+async function submit(action, geometry) {
+  if (busy) return;
+  busy = true;
+  try {
+    const response = await fetch(action, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(geometry)});
+    statusText.textContent = await response.text();
+    busy = response.ok;
+    if (busy) document.querySelectorAll('button').forEach(b => b.disabled=true);
+  } catch { statusText.textContent = 'EUReCA could not be reached. Check the terminal and retry.'; busy=false; }
+}
+button('cancel').onclick=() => submit('cancel', null);
+if (!window.L) {
+  statusText.textContent='The map library could not load. Check your connection, or use a boundary file.';
+} else {
+  const map=L.map('map',{doubleClickZoom:false}).setView([45.407,11.878],14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+  }).addTo(map);
+  const drawing=L.layerGroup().addTo(map);
+  function render() {
+    drawing.clearLayers();
+    const style={color:'#096e58',weight:3,fillOpacity:.18};
+    if(corners.length>=3) L.polygon(corners,style).addTo(drawing);
+    else if(corners.length===2) L.polyline(corners,style).addTo(drawing);
+    corners.forEach(c => L.circleMarker(c,{...style,radius:4,fillColor:'white',fillOpacity:1,interactive:false}).addTo(drawing));
+    button('undo').disabled=button('clear').disabled=!corners.length;
+    button('use').disabled=corners.length<3;
+    statusText.textContent=corners.length ? corners.length+' corners selected' : 'Click the first corner.';
+  }
+  map.on('click', e => {if(!busy){corners.push(e.latlng.wrap()); render();}});
+  button('undo').onclick=() => {corners.pop(); render();};
+  button('clear').onclick=() => {corners.length=0; render();};
+  button('use').onclick=() => submit('boundary', L.polygon(corners).toGeoJSON(8).geometry);
+  render();
+}
+</script></body></html>

@@ -6,7 +6,12 @@ from pathlib import Path
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    from eureca.city.preprocess.arguments import add_source_options
+
+    parser = argparse.ArgumentParser(description=__doc__, epilog=
+        "For a download without running a simulation, use python -m eureca.city.preprocess --help.")
+    add_source_options(parser, simulation=True)
+    parser.add_argument("--weather", type=Path, help="EPW for the study location (default: bundled Venezia-Tessera)")
     parser.add_argument(
         "--input-dir",
         type=Path,
@@ -33,6 +38,15 @@ def main(argv=None):
     output_dir = args.output_dir.resolve()
     with config_path.open(encoding="utf-8") as config_file:
         settings = json.load(config_file)
+    city_model = args.city_model or input_dir / "Example_District - Copia.geojson"
+    if args.boundary or args.draw_boundary:
+        from eureca.city.preprocess.workflow import prepare
+
+        args.output = output_dir / "prepared-district.geojson"
+        try:
+            city_model = prepare(args)
+        except (ValueError, OSError, RuntimeError) as error:
+            parser.exit(1, f"Preprocessing failed: {error}\n")
     output_dir.mkdir(parents=True, exist_ok=True)
     settings["model"]["Output path"] = str(output_dir)
 
@@ -43,8 +57,8 @@ def main(argv=None):
     from eureca.city.city import City
 
     city = City(
-        city_model=str(input_dir / "Example_District - Copia.geojson"),
-        epw_weather_file=str(input_dir / "ITA_Venezia-Tessera.161050_IGDG.epw"),
+        city_model=str(city_model),
+        epw_weather_file=str(args.weather or input_dir / "ITA_Venezia-Tessera.161050_IGDG.epw"),
         end_uses_types_file=str(input_dir / "Schedules_total.xlsx"),
         envelope_types_file=str(input_dir / "Materials.xlsx"),
         systems_templates_file=str(input_dir / "systems.xlsx"),

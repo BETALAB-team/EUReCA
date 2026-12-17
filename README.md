@@ -134,6 +134,50 @@ writes results and logs to the selected output directory. Use `--config` to
 select a different simulation settings JSON. If running from an installed
 package, pass `--input-dir` with the path to a copy of the example inputs.
 
+#### Download buildings for your own district
+
+Install the optional geodata dependencies in your EUReCA environment with
+`python -m pip install ".[geodata]"` from the repository root. To select a
+Veneto district and simulate it in one run, use either option below. The
+launcher saves `prepared-district.geojson` in the chosen results directory.
+A Shapefile boundary needs its companion files, including the `.prj`.
+
+```sh
+python -m eureca.city --draw-boundary --census-region 5 --output-dir results_drawn
+python -m eureca.city --boundary study-area.shp --census-region 5 --output-dir results_file
+```
+
+To prepare the data for inspection before starting a simulation, run either:
+
+```sh
+python -m eureca.city.preprocess --draw-boundary --census-region 5 --output padova.geojson
+python -m eureca.city.preprocess --boundary study-area.geojson --census-region 5 --output padova.geojson
+```
+
+In the map, pan or zoom to the site, click the corners and select **Use boundary**.
+The map opens in your browser and sends the polygon to EUReCA on localhost.
+The basemap uses OpenStreetMap tiles and loads Leaflet from a CDN. File input
+also accepts multiple polygons and holes. The output preserves whole building
+footprints intersecting the study area and uses a local metric UTM projection.
+
+Run the prepared district with your site's weather and model inputs:
+
+```sh
+python -m eureca.city --city-model padova.geojson --weather site.epw --input-dir path/to/inputs --output-dir results_padova
+```
+
+The existing example weather and workbooks remain the defaults. The output
+archetypes match the bundled workbooks. Review them when supplying custom
+workbooks. Supply `--shading-backend lobe` if you want directional-lobe shading.
+
+**Data and assumptions**
+
+- **Footprints and use.** The downloader queries OpenStreetMap via Overpass, reconstructs member ways and courtyard rings, and excludes duplicate geometries, huts, roof-only features and footprints under 50 m². `--min-area` changes the threshold. Amenity, shop, cuisine and office evidence and mapped building types supply schedule labels. Raw OSM identifiers are retained. The workflow adapts the method from the 53rd AiCARR conference. [Khajedehi et al. (2024)](https://doi.org/10.1051/e3sconf/202452305007) · [OSM attribution and ODbL](https://www.openstreetmap.org/copyright)
+- **Italian census.** `--census-region` takes an ISTAT region code (1–20). EUReCA downloads the official 2011 section geometries and counts, joins them by `SEZ2011`, and locates each building by an interior point. Missing end use is sampled from E3/E1, missing construction class from E8–E16, and missing floors use the modal E17–E20 class (four floors for “four or more”; ties use the lower class). These are tract estimates. The residential age distribution also serves as a proxy for buildings with other uses. The 1919–1945 and post-2005 census classes are mapped to the bundled 1930–1945 and 2005–2010 envelopes respectively. A four-digit OSM construction date takes precedence. `--seed` reproduces sampled assignments independently of input order. Omit the region outside Italy. [ISTAT boundaries and variables](https://www.istat.it/notizia/basi-territoriali-e-variabili-censuarie/)
+- **Height.** Supply a local survey with `--height-layer heights.gpkg --height-field altezza`. The field must be height **above ground in metres**. The preprocessor averages positive heights of survey polygons whose interior points lie in the footprint. The national layer used in the paper covers provincial capitals as of 2003. Elsewhere, or without a matching survey value, EUReCA uses OSM height, then floor count times an assumed storey height (3 m by default). [National height layer catalogue](https://geodati.gov.it/geoportale/visualizzazione-metadati/scheda-metadati?metadataid=m_amte:299FN3:24d2c4ab-0036-4be0-c803-f1eded63c3fb)
+- **Fallbacks.** Without usable evidence the defaults are two floors, residential use and a 1981–1990 envelope. Override them with `--default-floors`, `--default-use`, `--default-envelope` and `--storey-height`. Heating and cooling are assigned `IdealLoad` for demand studies. Specify real systems before interpreting equipment consumption. Inspect each feature’s `height_source`, `floors_source`, `use_source` and `envelope_source` to see which attributes were observed, inferred or assumed.
+- **Repeat runs.** `--cache-dir` controls the download cache. The GeoJSON records the source, downloaded file hashes, boundary and assumptions in `eureca_preprocessing`. To request fresh data, choose a new cache directory. Use `--osm-file district.osm.pbf` for an offline district extract and prepopulate the census cache if using ISTAT offline. The public query is intended for district extents up to 100 km²; larger areas require a local extract. An existing output file is preserved.
+
 #### Directional-lobe shading
 
 The default urban shading method is `legacy`. To run the five-building example
