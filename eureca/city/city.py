@@ -331,6 +331,8 @@ class City():
         
         Extrudes 2D building footprints into 3D representations using floor counts and height.
         Assigns envelope and system parameters based on attributes in the GeoJSON file.
+        ExtWallCoeff scales external surfaces only. Floor area uses the polygon
+        footprint times the storey count. VolCoeff scales the resulting volume.
         
         Parameters
         ----------
@@ -409,7 +411,9 @@ class City():
             except AttributeError:
                 building_parts = [bd_data["geometry"]] # Case for polygon geometry
             surf_counter = 0
-            footprint_area = 0.
+            # Polygon area excludes courtyard holes and includes every part.
+            # ExtWallCoeff changes envelope surfaces only, never occupied space.
+            footprint_area = bd_data["geometry"].area
 
             building_parts_data = {
                 "single End Use": {
@@ -417,7 +421,6 @@ class City():
                     "end use": self.cityjson["End Use"],
                     "surfaces counter": 0.,
                     "subpart counter": 0.,
-                    "footprint area": 0.,
                 },
                 
                 "upper End Use": {
@@ -425,7 +428,6 @@ class City():
                     "end use": self.cityjson["Upper End Use"],
                     "surfaces counter": 0.,
                     "subpart counter": 0.,
-                    "footprint area": 0.,
                 },
                 
                 "lower End Use": {
@@ -433,7 +435,6 @@ class City():
                     "end use": self.cityjson["Lower End Use"],
                     "surfaces counter": 0.,
                     "subpart counter": 0.,
-                    "footprint area": 0.,
                 },
             }
 
@@ -451,7 +452,7 @@ class City():
                 upper_soffitto = []
                 z_pav = 0
                 z_soff = bd_data['Height']
-                first_floor_z = floor_height - 0.01 if n_floors == 1 else floor_height
+                first_floor_z = floor_height
                 normal = normal_versor_2(tuple([tuple(coords[n] + [z_pav]) for n in range(len(coords))]))
                 if normal[2] > 0.:
                     # Just to adjust in case of anticlockwise perimeter
@@ -519,8 +520,11 @@ class City():
                 if bd_data["Simulate"]:
                     envelope = self.envelopes_dict[bd_data['Envelope']]  # Age-class of the building
 
-                maximum_footprint_area = 0.
                 for part_k, part_v in building_parts_data.items():
+                    # No split faces exist on a one-storey building. A thin
+                    # dummy upper face can overlap the real facade during preprocessing.
+                    if n_floors == 1 and part_k != "single End Use":
+                        continue
                     for vertices in part_v["surfaces coord"]:
                         surface = Surface(
                                 name = f"Bd {name}: surface {surf_counter}",
@@ -561,17 +565,9 @@ class City():
                         
                         part_v["surfaces counter"] += 1
 
-                        if surface.surface_type == "GroundFloor":
-                            part_v["footprint area"] += surface._area
-                            
                         part_v["subpart counter"] += 1
-                    maximum_footprint_area = np.max([maximum_footprint_area, part_v["footprint area"]])
 
             if bd_data["Simulate"]:
-                # Add internal walls and ceilings 3.3 m height
-                floor_height = bd_data['Height'] / n_floors
-                surf_counter = 0
-
                 building_parts_data["single End Use"]["number of floors"] = n_floors
                 building_parts_data["lower End Use"]["number of floors"] = 1
                 building_parts_data["upper End Use"]["number of floors"] = n_floors - 1
@@ -579,43 +575,44 @@ class City():
                 # Keep every exterior face for mutual shading and overlap detection,
                 # but only create internal masses and zones for the selected layout.
                 mixed = bd_data["Lower End Use"] != "" and bd_data["Lower End Use"] != bd_data["Upper End Use"]
+                if mixed and n_floors == 1:
+                    # Only the lower use exists. Keep the roof on the occupied zone.
+                    bd_data["End Use"] = bd_data["Lower End Use"]
+                    mixed = False
                 selected = ("upper End Use", "lower End Use") if mixed else ("single End Use",)
                 for part_k in selected:
                     part_v = building_parts_data[part_k]
-                    for _ in range(1, part_v["number of floors"]):
-                        part_v["surfaces objs"].append(SurfaceInternalMass(
-                            name=f"Bd {name}: internal surface {part_v['surfaces counter']}",
-                            area=part_v["footprint area"],
-                            surface_type="IntCeiling",
-                            construction=envelope.interior_ceiling
-                        ))
+                    floors = part_v["number of floors"]
+                    floor_area = footprint_area * floors
+                    # Each inter-storey slab has two mass faces, even when the
+                    # floors on either side belong to different thermal zones.
+                    masses = [
+                        ("IntCeiling", envelope.interior_ceiling, floors - 1 + (part_k == "lower End Use")),
+                        ("IntFloor", envelope.interior_floor, floors - 1 + (part_k == "upper End Use")),
+                    ]
+                    for surface_type, construction, count in masses:
+                        for _ in range(count):
+                            part_v["surfaces objs"].append(SurfaceInternalMass(
+                                name=f"Bd {name}: internal surface {part_v['surfaces counter']}",
+                                area=footprint_area,
+                                surface_type=surface_type,
+                                construction=construction,
+                            ))
+                            part_v["surfaces counter"] += 1
 
-                        part_v["surfaces objs"].append(SurfaceInternalMass(
-                            name=f"Bd {name}: internal surface {part_v['surfaces counter'] + 1}",
-                            area=part_v["footprint area"],
-                            surface_type="IntFloor",
-                            construction=envelope.interior_floor
-                        ))
+                    part_v["surfaces objs"].append(SurfaceInternalMass(
+                        name=f"Bd {name}: internal surface {part_v['surfaces counter']}",
+                        area=floor_area * 2.5,
+                        surface_type="IntWall",
+                        construction=envelope.interior_wall,
+                    ))
 
-                        part_v["surfaces counter"] += 2
-
-                    part_v["surfaces objs"].append(
-                        SurfaceInternalMass(
-                            name=f"Bd {name}: internal surface {part_v['surfaces counter']}",
-                            area=part_v["footprint area"] * part_v["number of floors"] * 2.5,
-                            surface_type="IntWall",
-                            construction=envelope.interior_wall
-                        )
-                    )
-
-                    n_units = int(np.around(maximum_footprint_area * part_v["number of floors"] / 77.))
-                    if n_units == 0: n_units = 1
-
+                    n_units = max(1, int(np.around(floor_area / 77.)))
                     part_v["tz"] = ThermalZone(
                         name=f"Bd {name} thermal zone {part_k}",
                         surface_list= part_v["surfaces objs"],
-                        net_floor_area=maximum_footprint_area * part_v["number of floors"],
-                        volume=maximum_footprint_area * part_v["number of floors"] * floor_height * bd_data["VolCoeff"],
+                        net_floor_area=floor_area,
+                        volume=floor_area * floor_height * bd_data["VolCoeff"],
                         number_of_units=n_units, # 77 average flor area of an appartment according to ISTAT
                     )
 

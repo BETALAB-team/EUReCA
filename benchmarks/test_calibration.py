@@ -1,0 +1,62 @@
+"""Offline checks for the hourly calibration benchmark."""
+import numpy as np
+import pandas as pd
+import pytest
+
+pytest.importorskip("numba")
+from calibration import calibrate, fetch, flexlab, predict, simulate
+
+
+@pytest.mark.parametrize("model", ["1C", "2C"])
+def test_compiled_loads_match_timestep(model):
+    zone = flexlab()
+    zone.reset_init_values(T=20.)
+    outdoor = np.array([20., -10., 35., 15., 30.])
+    gains = (np.array([0., 0., 8000., 150., 300.]), np.arange(5.)*20, np.arange(5.)*10)
+    low, high = np.full(5, 20.), np.full(5, 27.)
+    power = simulate(zone, model, outdoor, outdoor, 20., gains, low, high)
+    assert power[1] > 0 and power[2] < 0
+    for i, t in enumerate(outdoor):
+        def solve(mode, target):
+            q = tuple(g[i] for g in gains)
+            if model == "1C":
+                return zone.sensible_balance_1C(mode, [0., 20.], t, 26., q,
+                                                sigma=(0., 1.), T_set=target)
+            return zone.sensible_balance_2C(mode, [0., 20.], t, t, 26., q,
+                                            sigma=(0., 0., 1.), T_set=target)
+
+        air, load = (1, 0) if model == "1C" else (3, 4)
+        result = solve("phiset", 0.)
+        if result[air] < low[i] or result[air] > high[i]:
+            result = solve("Tset", np.clip(result[air], low[i], high[i]))
+        zone.Ta0 = result[air]
+        zone.Tm0 = [result[-1] if model == "1C" else result[0], result[-1]]
+        assert power[i] == pytest.approx(result[load], abs=1e-7)
+
+
+@pytest.mark.parametrize("model", ["1C", "2C"])
+def test_fit_recovers_parameters_and_ignores_excluded_targets(model):
+    data = pd.DataFrame(index=pd.date_range("2021-06-22", periods=120, freq="h"))
+    t = np.arange(len(data))
+    for name in ["SouthWall", "EastWall", "TemporaryNorthWall", "WestWall",
+                 "DropCeiling", "Floor", "outdoor"]:
+        data[name] = 18. + 5*np.sin(t/4)
+    data["air"] = 20. + np.cos(t/5)
+    data["vent"] = -30.
+    data["internal"] = 400. + 800.*(t % 8 < 3)
+    data["coverage"] = 60
+    data.iloc[18, data.columns.get_loc("coverage")] = 44
+    data["cooling"] = predict(flexlab(), model, data, [1.25, .65])
+    data.loc[data.index[72:], "cooling"] += 500.
+    data.loc[data.index[18], "cooling"] += 1e5
+    result, _ = calibrate(data, model)
+    assert result["train"]["fit"]["hours"] == 59
+    assert result["capacity_multiplier"] == pytest.approx(1.25)
+    assert result["convective_fraction"] == pytest.approx(.65)
+    assert result["holdout"]["fit"]["rmse_W"] == pytest.approx(500.)
+
+
+def test_corrupt_cache(tmp_path):
+    (tmp_path / "denver.epw").write_bytes(b"wrong station")
+    with pytest.raises(ValueError, match="Checksum mismatch"):
+        fetch(tmp_path, "denver.epw")

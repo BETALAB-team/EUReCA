@@ -1,0 +1,235 @@
+{
+  "flexlab": {
+    "1C": {
+      "capacity_multiplier": 0.5000000000000029,
+      "convective_fraction": 0.9999999999999999,
+      "active_bounds": [
+        -1,
+        1
+      ],
+      "train": {
+        "baseline": {
+          "hours": 57,
+          "rmse_W": 116.40303278830176,
+          "mae_W": 75.55599993287248,
+          "nmbe_pct": -12.621180241549833,
+          "cvrmse_pct": 31.284537402043615
+        },
+        "fit": {
+          "hours": 57,
+          "rmse_W": 107.65611400889195,
+          "mae_W": 66.48742630147787,
+          "nmbe_pct": -10.327547166602963,
+          "cvrmse_pct": 28.933711129288767
+        }
+      },
+      "holdout": {
+        "baseline": {
+          "hours": 48,
+          "rmse_W": 216.95444157730293,
+          "mae_W": 143.58119259362886,
+          "nmbe_pct": -5.578512063084018,
+          "cvrmse_pct": 9.437857845888006
+        },
+        "fit": {
+          "hours": 48,
+          "rmse_W": 88.0539141589088,
+          "mae_W": 61.27515084065669,
+          "nmbe_pct": -0.26770054557560813,
+          "cvrmse_pct": 3.8304831123252145
+        }
+      }
+    },
+    "2C": {
+      "capacity_multiplier": 0.5000000000000002,
+      "convective_fraction": 0.9999999999999861,
+      "active_bounds": [
+        -1,
+        1
+      ],
+      "train": {
+        "baseline": {
+          "hours": 57,
+          "rmse_W": 148.42469844222748,
+          "mae_W": 102.2514650864519,
+          "nmbe_pct": -14.56559137342478,
+          "cvrmse_pct": 39.89069630382999
+        },
+        "fit": {
+          "hours": 57,
+          "rmse_W": 136.38693505738053,
+          "mae_W": 96.90502030652364,
+          "nmbe_pct": -9.027050432678704,
+          "cvrmse_pct": 36.65542098643257
+        }
+      },
+      "holdout": {
+        "baseline": {
+          "hours": 48,
+          "rmse_W": 242.46782302018065,
+          "mae_W": 197.20539358036694,
+          "nmbe_pct": -7.326668102800107,
+          "cvrmse_pct": 10.547729879275257
+        },
+        "fit": {
+          "hours": 48,
+          "rmse_W": 134.6352623860561,
+          "mae_W": 108.48545530456151,
+          "nmbe_pct": -0.31133212511345754,
+          "cvrmse_pct": 5.856844682254078
+        }
+      }
+    }
+  },
+  "bestest": {
+    "600": {
+      "1C": {
+        "heating_MWh": {
+          "value": 4.967356856394234,
+          "peer_range": [
+            3.993,
+            4.504
+          ],
+          "in_range": false
+        },
+        "cooling_MWh": {
+          "value": 5.661881624563789,
+          "peer_range": [
+            5.432,
+            6.162
+          ],
+          "in_range": true
+        },
+        "peak_heating_kW": {
+          "value": 3.3717931367918594,
+          "peer_range": [
+            3.02,
+            3.359
+          ],
+          "in_range": false
+        },
+        "peak_cooling_kW": {
+          "value": 6.217688619616976,
+          "peer_range": [
+            5.422,
+            6.481
+          ],
+          "in_range": true
+        }
+      },
+      "2C": {
+        "heating_MWh": {
+          "value": 5.488892951617625,
+          "peer_range": [
+            3.993,
+            4.504
+          ],
+          "in_range": false
+        },
+        "cooling_MWh": {
+          "value": 6.032111577547125,
+          "peer_range": [
+            5.432,
+            6.162
+          ],
+          "in_range": true
+        },
+        "peak_heating_kW": {
+          "value": 3.5958195594417477,
+          "peer_range": [
+            3.02,
+            3.359
+          ],
+          "in_range": false
+        },
+        "peak_cooling_kW": {
+          "value": 6.312088883693832,
+          "peer_range": [
+            5.422,
+            6.481
+          ],
+          "in_range": true
+        }
+      }
+    },
+    "900": {
+      "1C": {
+        "heating_MWh": {
+          "value": 2.6218988529548115,
+          "peer_range": [
+            1.379,
+            1.814
+          ],
+          "in_range": false
+        },
+        "cooling_MWh": {
+          "value": 2.7088903831106586,
+          "peer_range": [
+            2.267,
+            2.714
+          ],
+          "in_range": true
+        },
+        "peak_heating_kW": {
+          "value": 2.977805218026018,
+          "peer_range": [
+            2.443,
+            2.778
+          ],
+          "in_range": false
+        },
+        "peak_cooling_kW": {
+          "value": 3.3838918973752516,
+          "peer_range": [
+            2.556,
+            3.376
+          ],
+          "in_range": false
+        }
+      },
+      "2C": {
+        "heating_MWh": {
+          "value": 3.9395865477187955,
+          "peer_range": [
+            1.379,
+            1.814
+          ],
+          "in_range": false
+        },
+        "cooling_MWh": {
+          "value": 4.088824641576423,
+          "peer_range": [
+            2.267,
+            2.714
+          ],
+          "in_range": false
+        },
+        "peak_heating_kW": {
+          "value": 3.2544305709248484,
+          "peer_range": [
+            2.443,
+            2.778
+          ],
+          "in_range": false
+        },
+        "peak_cooling_kW": {
+          "value": 4.4041185921236465,
+          "peer_range": [
+            2.556,
+            3.376
+          ],
+          "in_range": false
+        }
+      }
+    }
+  },
+  "destest": {
+    "peer_heating_MWh": {
+      "AixLib": 15.908772790886179,
+      "Buildings": 14.28286746340255,
+      "DIMOSIM": 12.790372775668843,
+      "IDEAS": 14.280970822476583,
+      "Trnsys": 23.919110072679544
+    }
+  }
+}
