@@ -1,0 +1,42 @@
+"""Build receiver records from the district envelope and evaluate them on its weather grid."""
+import numpy as np
+from scipy.spatial import cKDTree
+
+from eureca.building.geometry.directional_lobes import RADIUS_M, fit_record, sun_directions, surface_faces
+
+
+class DistrictLobeShading:
+    def __init__(self, physical_surfaces, buildings):
+        # The physical envelope casts once per building. Thermal zones may split
+        # the same facade into multiple receivers with different sunlit fractions.
+        casters = [(owner, face) for owner, surface in physical_surfaces for face in surface_faces(surface)]
+        tree = cKDTree([face.center[:2] for _, face in casters]) if casters else None
+        self.receivers = {}
+        for owner, building in buildings.items():
+            for zone in building._thermal_zones_list:
+                for surface in zone._surface_list:
+                    if surface.surface_type not in ("ExtWall", "Roof") or surface in self.receivers:
+                        continue
+                    pieces = surface_faces(surface)
+                    area = sum(piece.area for piece in pieces)
+                    records = []
+                    for piece in pieces:
+                        nearby = tree.query_ball_point(piece.center[:2], RADIUS_M) if tree is not None else []
+                        candidates = [(i, casters[i][1]) for i in nearby if casters[i][0] != owner]
+                        records.append((piece.area/area, fit_record(piece, candidates)))
+                    self.receivers[surface] = (pieces[0].normal, records)
+
+    def apply_weather(self, hourly_data):
+        # EUReCA's weather azimuth has zero at south. The paper uses zero at north.
+        azimuth = (np.asarray(hourly_data["solar_position_azimuth"]) + 180.) % 360.
+        elevation = np.asarray(hourly_data["solar_position_elevation"])
+        directions = sun_directions(azimuth, elevation)
+        for surface, (normal, records) in self.receivers.items():
+            front_daylight = (elevation > 0.) & (directions @ normal > 1e-6)
+            a, e = azimuth[front_daylight], elevation[front_daylight]
+            shaded = np.zeros_like(e, dtype=float)
+            for weight, record in records:
+                shaded += weight * record.shaded_fraction(a, e)
+            sunlit = np.ones(len(azimuth))
+            sunlit[front_daylight] = 1. - np.clip(shaded, 0., 1.)
+            surface.direct_sunlit_fraction = sunlit

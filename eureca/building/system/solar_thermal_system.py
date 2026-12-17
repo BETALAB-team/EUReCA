@@ -75,7 +75,7 @@ class SolarThermal_Collector():
             nominator=a+b*(Fluid_inlet_temperature-Air_temperature)
             
             poa_diffuse = poa_global - poa_direct
-            shading_vector= Surface.shading_coefficient if hasattr(Surface, "shading_coefficient") else 1.
+            shading_vector = getattr(Surface, "direct_sunlit_fraction", getattr(Surface, "shading_coefficient", 1.))
             poa_direct = poa_direct*shading_vector
             poa_global = poa_direct+poa_diffuse
             denominator=1-0.5*b*poa_global/(global_design*Efficiency_design)*(Fluid_design_max_outlet_temperature-Fluid_inlet_temperature)

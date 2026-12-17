@@ -769,8 +769,10 @@ Thermal zone {self.name} 2C params:
             phi_sol_gl = 0
 
             if surface.surface_type in ['ExtWall', 'Roof']:
-                F_sh_urban_shading = surface.shading_coefficient if hasattr(surface, "shading_coefficient") else 1.
-                if hasattr(surface, 'window'):
+                direct_sunlit = getattr(surface, "direct_sunlit_fraction", None)
+                F_sh_urban_shading = (getattr(surface, "shading_coefficient", 1.)
+                                      if direct_sunlit is None else direct_sunlit)
+                if hasattr(surface, 'window') or direct_sunlit is not None:
                     h_r = surface.get_surface_external_radiative_coefficient()
 
                     irradiance = irradiances[float(surface._azimuth_round)][float(surface._height_round)]
@@ -779,8 +781,10 @@ Thermal zone {self.name} 2C params:
                     BRV = irradiance['direct']
                     TRV = irradiance['global']
                     DRV = TRV - BRV
-                    A_ww = surface._glazed_area
                     A_op = surface._opaque_area
+
+                if hasattr(surface, "window"):
+                    A_ww = surface._glazed_area
 
                     # Glazed surfaces
                     F_sh_w = surface.window._shading_coef_ext
@@ -806,7 +810,9 @@ Thermal zone {self.name} 2C params:
                 #     phi_sol_op = F_sh * (
                 #             BRV * i.shading_effect + DRV) * self.alpha * self.sr_ew * self.U_ew_net * self.A_ew - self.F_r * self.sr_ew * self.U_ew_net * self.A_ew * h_r * weather.dT_er
                 # else:
-                phi_sol_op = F_sh_urban_shading * TRV * alpha * sr * U_net * A_op - \
+                opaque_shortwave = (F_sh_urban_shading * TRV if direct_sunlit is None
+                                    else direct_sunlit * BRV + DRV)
+                phi_sol_op = opaque_shortwave * alpha * sr * U_net * A_op - \
                              F_r * sr * U_net * A_op * h_r * \
                              weather.general_data['average_dt_air_sky']
 
@@ -880,7 +886,9 @@ Thermal zone {self.name} 2C params:
                 alpha_str_a = surface.construction.rad_heat_trans_coef
                 alpha_a = surface.construction._conv_heat_trans_coef_ext + surface.construction.rad_heat_trans_coef
                 phi = surface._sky_view_factor
-                F_sh_urban_shading = surface.shading_coefficient if hasattr(surface, "shading_coefficient") else 1.
+                direct_sunlit = getattr(surface, "direct_sunlit_fraction", None)
+                F_sh_urban_shading = (getattr(surface, "shading_coefficient", 1.)
+                                      if direct_sunlit is None else direct_sunlit)
                 irradiance = irradiances[float(surface._azimuth_round)][float(surface._height_round)]
                 AOI = irradiance['AOI']
                 BRV = irradiance['direct']
