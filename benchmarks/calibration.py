@@ -230,7 +230,8 @@ PEERS = {
 }
 
 
-def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=False):
+def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=False,
+            window_u=2.7, solar=None):
     """Keep the nominal case fixed unless running an explicit sensitivity check."""
     heavy = case == 900
     inner = ([(.0615, .04, 1400., 10.), (.1, .510, 1000., 1400.)] if heavy else
@@ -243,17 +244,17 @@ def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=Fals
     # faces. Mirror the finish across its insulated backing for a sensitivity
     # run only. The physical finish thickness in the loss term stays unchanged.
     floor = assembly("floor", [finish, finish] if mirror_floor else [finish], "IntFloor")
-    glass = SimpleWindow("double", 2.7, .789, frame_factor=.001,
+    glass = SimpleWindow("double", window_u, .789, frame_factor=.001,
                          shading_coef_int=1., shading_coef_ext=1.)
     z = box(8., 6., 2.7, [wall]*4, roof, floor, glass, 12.)
     outdoor = np.asarray(weather.hourly_data["out_air_db_temperature"])
     gains = {"convective [W]": np.full(8760, 80.), "radiative [W]": np.full(8760, 120.)}
     if model == "1C":
-        z.calculate_zone_loads_ISO13790(weather, _gains=gains)
+        z.calculate_zone_loads_ISO13790(weather, _gains=gains, _solar=solar)
         forcing = (z.phi_ia, z.phi_st, z.phi_m)
         equivalent = outdoor
     else:
-        z.calculate_zone_loads_VDI6007(weather, _gains=gains)
+        z.calculate_zone_loads_VDI6007(weather, _gains=gains, _solar=solar)
         forcing = (z.Q_il_kon_I, z.Q_il_str_aw, z.Q_il_str_iw)
         equivalent = np.asarray(z.theta_eq_tot)
     conductance = 48 / ((1.007 if heavy else 1.003)/.04 + finish[0]/finish[1] + .21)

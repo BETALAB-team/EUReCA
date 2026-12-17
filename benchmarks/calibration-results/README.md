@@ -93,7 +93,7 @@ The weather reader warns at 100% humidity because it tests strictly below
 Relative to commit `4caae81`, composing VDI layers from the room outward
 lowers 2C heating from 5.489 to 5.312 MWh in case 600 and from 3.940 to
 2.595 MWh in case 900. For the latter wall the effective capacity rises
-from 23.4 to 138.0 kJ/(m� K), close to the 140 kJ/(m� K) of the exposed
+from 23.4 to 138.0 kJ/(m² K), close to the 140 kJ/(m² K) of the exposed
 masonry alone. Both 2C cooling totals now lie inside the peer ranges.
 The 1C results are unchanged. The columns below show annual heating in MWh.
 Excess is relative to the upper peer value, before any sensitivity changes.
@@ -108,7 +108,7 @@ Excess is relative to the upper peer value, before any sensitivity changes.
 The BESTEST suite records these experiments in `heating_sensitivity`.
 The pressure run scales only infiltration mass flow using the mean Denver
 pressure and the [Buildings air density relation](https://github.com/lbl-srg/modelica-buildings/blob/v9.1.0/Buildings/Media/Air.mo)
-(1.2 � 83,460 / 101,325 = 0.988 kg/m�). This approximates the
+(1.2 × 83,460 / 101,325 = 0.988 kg/m³). This approximates the
 [reference infiltration calculation](https://github.com/lbl-srg/modelica-buildings/blob/v9.1.0/Buildings/ThermalZones/Detailed/Validation/BESTEST/Cases6xx/Case600FF.mo)
 with a constant annual density. It does not adjust zone air capacity.
 The floor run mirrors the finish about its insulated back to approximate
@@ -121,8 +121,8 @@ totals still exceed the maximum. These experiments therefore do not support
 a universal capacity or infiltration adjustment. The remaining gap needs
 independent checks of envelope losses and transmitted solar gains.
 
-A separate dark check held indoor air at 20 �C, both outdoor boundaries at
-0 �C and all gains at zero after the same warm-up. Steady heating divided
+A separate dark check held indoor air at 20 °C, both outdoor boundaries at
+0 °C and all gains at zero after the same warm-up. Steady heating divided
 by 20 K was 90.28 and 90.17 W/K for 1C (600 and 900), and 94.95 and
 94.83 W/K for 2C. Both are below the nominal envelope plus infiltration
 and floor sums of 99.81 and 99.67 W/K. This check gives no evidence of
@@ -135,3 +135,54 @@ for SFD_1_1980s_1 yield 12.79–23.92 MWh of annual heating across five peers.
 The script checks all 52,561 timestamps and integrates by trapezoids over
 52,560 ten-minute intervals. The pinned building results lack the matching
 input specification, schedules and weather. No EUReCA CE1 score is claimed.
+
+## Solar, glazing and floor attribution
+
+Run `python benchmarks/heating_bias.py --out heating-bias.json` for the
+[annual and peak results](heating-bias.json). The baseline is the post-VDI
+case above. Denver irradiance, geometry, controls and schedules stay fixed.
+The [updated BESTEST report, tables 5-11 and 5-12](https://publications.anl.gov/anlpubs/2020/05/158451.pdf#page=40)
+provides the alternative window properties.
+
+* Solar uses linear interpolation of tabulated beam optics. Diffuse radiation
+  uses hemispherical SHGC 0.670 and transmittance 0.601 in place of the
+  original 70-degree proxy. The 2C model treats transmission as radiant and
+  the inward absorbed component as convective. The 1C gain split is unchanged.
+* Glazing changes U from 2.70 to 2.10 W/(m² K), reducing window conductance
+  by 7.2 W/K. Window optics are held independent of U. The 2C network
+  recomputes window resistances. The alternative U assumes fixed surface
+  coefficients and is not a measured site value.
+* Floor mirrors the finish for storage only, as described above.
+
+All eight combinations were simulated per case and model. The first three
+columns average each factor's heating reduction over the six orders of
+applying the changes, sharing interactions. They sum to the change before
+rounding. All values are MWh with infiltration density fixed at 1.2 kg/m³.
+
+| Case | Model | Solar | Glazing | Floor | Combined heat | Combined cool | Heat minus peer max |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 600 | 1C | 0.067 | 0.438 | 0.245 | 4.217 | 5.948 | −0.287 |
+| 600 | 2C | 0.066 | 0.528 | 0.311 | 4.407 | 5.990 | −0.097 |
+| 900 | 1C | 0.099 | 0.401 | 0.110 | 2.012 | 3.116 | +0.198 |
+| 900 | 2C | 0.096 | 0.475 | 0.155 | 1.869 | 2.831 | +0.055 |
+
+Both 600 annual loads enter the ranges in both models. In 900 the three
+assumptions close 75.4% (1C) and 93.0% (2C) of the original heating excess,
+but cooling exceeds the 2.714 MWh maximum by 0.402 and 0.117 MWh.
+At U = 2.40 alone, heating falls by 0.204 to 0.265 MWh across the four runs.
+The attribution depends on the chosen endpoints.
+
+The optical changes lower annual beam gains from 6.722 to 6.452 MWh and
+raise diffuse gains from 3.097 to 3.912 MWh before zone allocation. Changing
+only diffuse optics increases cooling by 0.382 to 0.548 MWh. Changing only
+beam optics increases heating by 0.014 to 0.064 MWh. With glazing and floor
+changes alone, 900 2C gives 1.962 MWh heating and 2.556 MWh cooling.
+Adding the optical change removes another 0.093 MWh of heating but pushes
+cooling above range. Validate diffuse sky radiation and interior absorption
+independently before adopting an optical change.
+
+A second set of eight combinations uses 0.988 kg/m³ for infiltration.
+With all three changes, 900 heating falls to 1.824 and 1.683 MWh (1C and
+2C), while cooling rises to 3.223 and 2.931 MWh. Case 600 heating becomes
+3.990 and 4.180 MWh. The 1C value is just below the lower peer limit.
+All these variants are benchmark diagnostics only.

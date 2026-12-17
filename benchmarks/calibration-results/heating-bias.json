@@ -1,0 +1,640 @@
+{
+  "inward_window_gains": {
+    "baseline": {
+      "beam_MWh": 6.721935954657656,
+      "diffuse_MWh": 3.097309043387644
+    },
+    "tabulated": {
+      "beam_MWh": 6.451764503797811,
+      "diffuse_MWh": 3.91158861588
+    }
+  },
+  "nominal": {
+    "600": {
+      "1C": {
+        "runs": {
+          "baseline": {
+            "heating_MWh": 4.967356856394234,
+            "cooling_MWh": 5.661881624563789,
+            "peak_heating_kW": 3.3717931367918594,
+            "peak_cooling_kW": 6.217688619616976
+          },
+          "solar": {
+            "heating_MWh": 4.900366000458075,
+            "cooling_MWh": 6.006135870502484,
+            "peak_heating_kW": 3.3714659311542614,
+            "peak_cooling_kW": 6.175269622054499
+          },
+          "glazing": {
+            "heating_MWh": 4.527949080120294,
+            "cooling_MWh": 5.912023805644584,
+            "peak_heating_kW": 3.151551048140153,
+            "peak_cooling_kW": 6.3924386157256
+          },
+          "solar+glazing": {
+            "heating_MWh": 4.463919889646788,
+            "cooling_MWh": 6.269739064493096,
+            "peak_heating_kW": 3.1512449144455865,
+            "peak_cooling_kW": 6.349316066559295
+          },
+          "floor": {
+            "heating_MWh": 4.7240575904897275,
+            "cooling_MWh": 5.350262428844733,
+            "peak_heating_kW": 3.3328968651199617,
+            "peak_cooling_kW": 5.9767244818934575
+          },
+          "solar+floor": {
+            "heating_MWh": 4.652977897254583,
+            "cooling_MWh": 5.6877022456183886,
+            "peak_heating_kW": 3.3319043979673144,
+            "peak_cooling_kW": 5.933534869739138
+          },
+          "glazing+floor": {
+            "heating_MWh": 4.284799740871881,
+            "cooling_MWh": 5.597037998849967,
+            "peak_heating_kW": 3.1113676557635728,
+            "peak_cooling_kW": 6.148141097362484
+          },
+          "solar+glazing+floor": {
+            "heating_MWh": 4.216997468853195,
+            "cooling_MWh": 5.947673883764521,
+            "peak_heating_kW": 3.1099580658623127,
+            "peak_cooling_kW": 6.1042347800356165
+          },
+          "beam_only": {
+            "heating_MWh": 4.981283765877523,
+            "cooling_MWh": 5.460523693572539,
+            "peak_heating_kW": 3.372075603435127,
+            "peak_cooling_kW": 6.05630548441672
+          },
+          "diffuse_only": {
+            "heating_MWh": 4.887634358577271,
+            "cooling_MWh": 6.209746012316273,
+            "peak_heating_kW": 3.3711834645109944,
+            "peak_cooling_kW": 6.3366527571842965
+          },
+          "intermediate_u": {
+            "heating_MWh": 4.748025695114398,
+            "cooling_MWh": 5.785037971328242,
+            "peak_heating_kW": 3.2622450283543234,
+            "peak_cooling_kW": 6.304583515856255
+          }
+        },
+        "contributions_MWh": {
+          "solar": 0.06744918993639004,
+          "glazing": 0.4377467282966321,
+          "floor": 0.24516346930801758
+        },
+        "baseline_excess_MWh": 0.46335685639423474,
+        "combined_minus_max_MWh": -0.28700253114680496
+      },
+      "2C": {
+        "runs": {
+          "baseline": {
+            "heating_MWh": 5.311911631913275,
+            "cooling_MWh": 5.805225704162319,
+            "peak_heating_kW": 3.5711415144235317,
+            "peak_cooling_kW": 6.189606010876537
+          },
+          "solar": {
+            "heating_MWh": 5.247999903345744,
+            "cooling_MWh": 6.125605731958083,
+            "peak_heating_kW": 3.5707126924593577,
+            "peak_cooling_kW": 6.152549472018629
+          },
+          "glazing": {
+            "heating_MWh": 4.782147248068416,
+            "cooling_MWh": 6.055680034916557,
+            "peak_heating_kW": 3.3132562423867165,
+            "peak_cooling_kW": 6.366472134285336
+          },
+          "solar+glazing": {
+            "heating_MWh": 4.720583022929452,
+            "cooling_MWh": 6.391637008809869,
+            "peak_heating_kW": 3.3127727129953666,
+            "peak_cooling_kW": 6.328297427781921
+          },
+          "floor": {
+            "heating_MWh": 5.003576959804272,
+            "cooling_MWh": 5.416348701921258,
+            "peak_heating_kW": 3.5146213272732783,
+            "peak_cooling_kW": 5.837852232819874
+          },
+          "solar+floor": {
+            "heating_MWh": 4.933998481149537,
+            "cooling_MWh": 5.727353124617304,
+            "peak_heating_kW": 3.5126190822383667,
+            "peak_cooling_kW": 5.801080912196452
+          },
+          "glazing+floor": {
+            "heating_MWh": 4.474322152315143,
+            "cooling_MWh": 5.663466386404718,
+            "peak_heating_kW": 3.2525971358062304,
+            "peak_cooling_kW": 6.008508387529311
+          },
+          "solar+glazing+floor": {
+            "heating_MWh": 4.407277462452744,
+            "cooling_MWh": 5.989532884113577,
+            "peak_heating_kW": 3.2506209609490124,
+            "peak_cooling_kW": 5.970661354664344
+          },
+          "beam_only": {
+            "heating_MWh": 5.327783493498437,
+            "cooling_MWh": 5.606288907594878,
+            "peak_heating_kW": 3.5715504226888988,
+            "peak_cooling_kW": 6.039205700717905
+          },
+          "diffuse_only": {
+            "heating_MWh": 5.233084673694566,
+            "cooling_MWh": 6.3263828053501205,
+            "peak_heating_kW": 3.5703037841939915,
+            "peak_cooling_kW": 6.302949782234537
+          },
+          "intermediate_u": {
+            "heating_MWh": 5.046749322084118,
+            "cooling_MWh": 5.928478715354558,
+            "peak_heating_kW": 3.4425481645567215,
+            "peak_cooling_kW": 6.27789180189965
+          }
+        },
+        "contributions_MWh": {
+          "solar": 0.06550925677559298,
+          "glazing": 0.5282737488314543,
+          "floor": 0.3108511638534833
+        },
+        "baseline_excess_MWh": 0.8079116319132753,
+        "combined_minus_max_MWh": -0.09672253754725535
+      }
+    },
+    "900": {
+      "1C": {
+        "runs": {
+          "baseline": {
+            "heating_MWh": 2.6218988529548115,
+            "cooling_MWh": 2.7088903831106586,
+            "peak_heating_kW": 2.977805218026018,
+            "peak_cooling_kW": 3.3838918973752516
+          },
+          "solar": {
+            "heating_MWh": 2.5218908850557806,
+            "cooling_MWh": 2.9930382051575077,
+            "peak_heating_kW": 2.969993864725585,
+            "peak_cooling_kW": 3.4457980605703233
+          },
+          "glazing": {
+            "heating_MWh": 2.2171857606476477,
+            "cooling_MWh": 2.9552908885805014,
+            "peak_heating_kW": 2.7761262179377755,
+            "peak_cooling_kW": 3.427734337845115
+          },
+          "solar+glazing": {
+            "heating_MWh": 2.120831760931865,
+            "cooling_MWh": 3.25491837594052,
+            "peak_heating_kW": 2.7681038155990056,
+            "peak_cooling_kW": 3.4897946719923905
+          },
+          "floor": {
+            "heating_MWh": 2.5106704749180544,
+            "cooling_MWh": 2.5731080293468978,
+            "peak_heating_kW": 2.9567966290571723,
+            "peak_cooling_kW": 3.2676120252150205
+          },
+          "solar+floor": {
+            "heating_MWh": 2.409482337267871,
+            "cooling_MWh": 2.855092080877244,
+            "peak_heating_kW": 2.9476372902870964,
+            "peak_cooling_kW": 3.329107040659631
+          },
+          "glazing+floor": {
+            "heating_MWh": 2.1097038628410028,
+            "cooling_MWh": 2.8190149388874057,
+            "peak_heating_kW": 2.7552062936181985,
+            "peak_cooling_kW": 3.310435675142881
+          },
+          "solar+glazing+floor": {
+            "heating_MWh": 2.0124802999123714,
+            "cooling_MWh": 3.1161744529200313,
+            "peak_heating_kW": 2.7458062103757586,
+            "peak_cooling_kW": 3.372390534325292
+          },
+          "beam_only": {
+            "heating_MWh": 2.6707234495392584,
+            "cooling_MWh": 2.5673475026710686,
+            "peak_heating_kW": 2.9790258978372433,
+            "peak_cooling_kW": 3.2840669690542934
+          },
+          "diffuse_only": {
+            "heating_MWh": 2.476211139498475,
+            "cooling_MWh": 3.1398555846510496,
+            "peak_heating_kW": 2.9687734647663557,
+            "peak_cooling_kW": 3.5456146964447637
+          },
+          "intermediate_u": {
+            "heating_MWh": 2.4180208632704936,
+            "cooling_MWh": 2.827943938435068,
+            "peak_heating_kW": 2.877502763744905,
+            "peak_cooling_kW": 3.4051728689546072
+          }
+        },
+        "contributions_MWh": {
+          "solar": 0.09866753317021507,
+          "glazing": 0.40090933258771566,
+          "floor": 0.10984168728450931
+        },
+        "baseline_excess_MWh": 0.8078988529548115,
+        "combined_minus_max_MWh": 0.19848029991237137
+      },
+      "2C": {
+        "runs": {
+          "baseline": {
+            "heating_MWh": 2.5946432472277294,
+            "cooling_MWh": 2.4654351841958184,
+            "peak_heating_kW": 3.0432691389950977,
+            "peak_cooling_kW": 3.1202253515721203
+          },
+          "solar": {
+            "heating_MWh": 2.4963255313,
+            "cooling_MWh": 2.7226087460684067,
+            "peak_heating_kW": 3.0282795834045464,
+            "peak_cooling_kW": 3.1620618118099375
+          },
+          "glazing": {
+            "heating_MWh": 2.1140163392825193,
+            "cooling_MWh": 2.7128298537157898,
+            "peak_heating_kW": 2.8052379099925564,
+            "peak_cooling_kW": 3.1494630869403335
+          },
+          "solar+glazing": {
+            "heating_MWh": 2.0202662612225986,
+            "cooling_MWh": 2.988623450128651,
+            "peak_heating_kW": 2.7895222284750716,
+            "peak_cooling_kW": 3.1907626342476014
+          },
+          "floor": {
+            "heating_MWh": 2.4373808462521276,
+            "cooling_MWh": 2.314287832288491,
+            "peak_heating_kW": 2.9759938846798915,
+            "peak_cooling_kW": 2.9165583198556377
+          },
+          "solar+floor": {
+            "heating_MWh": 2.3379179403574266,
+            "cooling_MWh": 2.5694433915430666,
+            "peak_heating_kW": 2.9567884844970176,
+            "peak_cooling_kW": 2.9560920329422005
+          },
+          "glazing+floor": {
+            "heating_MWh": 1.962060888909924,
+            "cooling_MWh": 2.5556705083716,
+            "peak_heating_kW": 2.7393996458855834,
+            "peak_cooling_kW": 2.942287120202278
+          },
+          "solar+glazing+floor": {
+            "heating_MWh": 1.8687487813054677,
+            "cooling_MWh": 2.830782241124744,
+            "peak_heating_kW": 2.71945034794586,
+            "peak_cooling_kW": 2.9897774538963113
+          },
+          "beam_only": {
+            "heating_MWh": 2.6584456102509413,
+            "cooling_MWh": 2.346064236645634,
+            "peak_heating_kW": 3.0456074438331915,
+            "peak_cooling_kW": 3.0291020501418715
+          },
+          "diffuse_only": {
+            "heating_MWh": 2.436363970041874,
+            "cooling_MWh": 2.8475262346649863,
+            "peak_heating_kW": 3.0259370907966168,
+            "peak_cooling_kW": 3.252922041141215
+          },
+          "intermediate_u": {
+            "heating_MWh": 2.3508416507043646,
+            "cooling_MWh": 2.5840066144622003,
+            "peak_heating_kW": 2.9245135275453777,
+            "peak_cooling_kW": 3.1353312268193823
+          }
+        },
+        "contributions_MWh": {
+          "solar": 0.09607877183649884,
+          "glazing": 0.47516189356899047,
+          "floor": 0.15465380051677236
+        },
+        "baseline_excess_MWh": 0.7806432472277294,
+        "combined_minus_max_MWh": 0.054748781305467675
+      }
+    }
+  },
+  "pressure_adjusted": {
+    "600": {
+      "1C": {
+        "runs": {
+          "baseline": {
+            "heating_MWh": 4.7325473990941695,
+            "cooling_MWh": 5.733279785723236,
+            "peak_heating_kW": 3.2472063795646915,
+            "peak_cooling_kW": 6.25280624103986
+          },
+          "solar": {
+            "heating_MWh": 4.667488664722912,
+            "cooling_MWh": 6.081299149107944,
+            "peak_heating_kW": 3.2468971495275536,
+            "peak_cooling_kW": 6.210381669498758
+          },
+          "glazing": {
+            "heating_MWh": 4.296242609056353,
+            "cooling_MWh": 5.988140494640366,
+            "peak_heating_kW": 3.0269956737905974,
+            "peak_cooling_kW": 6.427605362199973
+          },
+          "solar+glazing": {
+            "heating_MWh": 4.233988255997864,
+            "cooling_MWh": 6.349265820039074,
+            "peak_heating_kW": 3.026818643586382,
+            "peak_cooling_kW": 6.3844768791324
+          },
+          "floor": {
+            "heating_MWh": 4.491301254686738,
+            "cooling_MWh": 5.4224451439448345,
+            "peak_heating_kW": 3.2075849212661933,
+            "peak_cooling_kW": 6.012238882845808
+          },
+          "solar+floor": {
+            "heating_MWh": 4.422150455885293,
+            "cooling_MWh": 5.763285916756045,
+            "peak_heating_kW": 3.2065822526666046,
+            "peak_cooling_kW": 5.969041733385249
+          },
+          "glazing+floor": {
+            "heating_MWh": 4.055486197737373,
+            "cooling_MWh": 5.674481662291539,
+            "peak_heating_kW": 2.9849910849948054,
+            "peak_cooling_kW": 6.183723659508643
+          },
+          "solar+glazing+floor": {
+            "heating_MWh": 3.989758003084812,
+            "cooling_MWh": 6.029132337470908,
+            "peak_heating_kW": 2.984024008626574,
+            "peak_cooling_kW": 6.1398093157635465
+          },
+          "beam_only": {
+            "heating_MWh": 4.745723626661069,
+            "cooling_MWh": 5.530707018778985,
+            "peak_heating_kW": 3.2474913348360093,
+            "peak_cooling_kW": 6.091413310957478
+          },
+          "diffuse_only": {
+            "heating_MWh": 4.655265193769202,
+            "cooling_MWh": 6.285855898866199,
+            "peak_heating_kW": 3.246641604105566,
+            "peak_cooling_kW": 6.371774599508164
+          },
+          "intermediate_u": {
+            "heating_MWh": 4.514733803263715,
+            "cooling_MWh": 5.8586856983512074,
+            "peak_heating_kW": 3.1376794562005137,
+            "peak_cooling_kW": 6.339725203946775
+          }
+        },
+        "contributions_MWh": {
+          "solar": 0.06549650165126202,
+          "glazing": 0.4344516585585014,
+          "floor": 0.2428412357995941
+        },
+        "baseline_excess_MWh": 0.22854739909417,
+        "combined_minus_max_MWh": -0.5142419969151875
+      },
+      "2C": {
+        "runs": {
+          "baseline": {
+            "heating_MWh": 5.077135566170336,
+            "cooling_MWh": 5.875765948690558,
+            "peak_heating_kW": 3.446475901631101,
+            "peak_cooling_kW": 6.224804211626411
+          },
+          "solar": {
+            "heating_MWh": 5.0146279419865225,
+            "cooling_MWh": 6.199635944997864,
+            "peak_heating_kW": 3.4460428700068095,
+            "peak_cooling_kW": 6.1877411215555425
+          },
+          "glazing": {
+            "heating_MWh": 4.5506564658241855,
+            "cooling_MWh": 6.131632789257687,
+            "peak_heating_kW": 3.1885229259669603,
+            "peak_cooling_kW": 6.401750914990915
+          },
+          "solar+glazing": {
+            "heating_MWh": 4.490739575093146,
+            "cooling_MWh": 6.4707215891915295,
+            "peak_heating_kW": 3.188076050982905,
+            "peak_cooling_kW": 6.3635691054585335
+          },
+          "floor": {
+            "heating_MWh": 4.770846226464699,
+            "cooling_MWh": 5.487918912840536,
+            "peak_heating_kW": 3.388457953716098,
+            "peak_cooling_kW": 5.873565910664041
+          },
+          "solar+floor": {
+            "heating_MWh": 4.702926950368742,
+            "cooling_MWh": 5.801972994298815,
+            "peak_heating_kW": 3.3864375141093617,
+            "peak_cooling_kW": 5.836784872808025
+          },
+          "glazing+floor": {
+            "heating_MWh": 4.245639432194328,
+            "cooling_MWh": 5.740790452434996,
+            "peak_heating_kW": 3.1266177399173465,
+            "peak_cooling_kW": 6.044325049336778
+          },
+          "solar+glazing+floor": {
+            "heating_MWh": 4.180280729419705,
+            "cooling_MWh": 6.070490809220446,
+            "peak_heating_kW": 3.124625898441761,
+            "peak_cooling_kW": 6.006468314815007
+          },
+          "beam_only": {
+            "heating_MWh": 5.092380629697248,
+            "cooling_MWh": 5.675966692566083,
+            "peak_heating_kW": 3.446888083767436,
+            "peak_cooling_kW": 6.0743932713011874
+          },
+          "diffuse_only": {
+            "heating_MWh": 5.000444257834288,
+            "cooling_MWh": 6.401537263423736,
+            "peak_heating_kW": 3.4456306878704743,
+            "peak_cooling_kW": 6.338152061880768
+          },
+          "intermediate_u": {
+            "heating_MWh": 4.813632556261201,
+            "cooling_MWh": 6.001808006087602,
+            "peak_heating_kW": 3.317849991207686,
+            "peak_cooling_kW": 6.313129376486199
+          }
+        },
+        "contributions_MWh": {
+          "solar": 0.06392813679064495,
+          "glazing": 0.5245576339590203,
+          "floor": 0.30836906600096564
+        },
+        "baseline_excess_MWh": 0.5731355661703361,
+        "combined_minus_max_MWh": -0.3237192705802947
+      }
+    },
+    "900": {
+      "1C": {
+        "runs": {
+          "baseline": {
+            "heating_MWh": 2.4166990087090885,
+            "cooling_MWh": 2.794943910582877,
+            "peak_heating_kW": 2.8655412940949447,
+            "peak_cooling_kW": 3.375060238226133
+          },
+          "solar": {
+            "heating_MWh": 2.3188115170288217,
+            "cooling_MWh": 3.083598290027646,
+            "peak_heating_kW": 2.8577297086507887,
+            "peak_cooling_kW": 3.4369894298279777
+          },
+          "glazing": {
+            "heating_MWh": 2.0226800744130577,
+            "cooling_MWh": 3.0559247156552622,
+            "peak_heating_kW": 2.6638604709341562,
+            "peak_cooling_kW": 3.4540321870166153
+          },
+          "solar+glazing": {
+            "heating_MWh": 1.9296893508214248,
+            "cooling_MWh": 3.361705584116765,
+            "peak_heating_kW": 2.655838168141229,
+            "peak_cooling_kW": 3.481301855423401
+          },
+          "floor": {
+            "heating_MWh": 2.3077227149958457,
+            "cooling_MWh": 2.6592491815576405,
+            "peak_heating_kW": 2.844526697987848,
+            "peak_cooling_kW": 3.2590990825021846
+          },
+          "solar+floor": {
+            "heating_MWh": 2.2088076046898153,
+            "cooling_MWh": 2.9461115836943716,
+            "peak_heating_kW": 2.835366139869105,
+            "peak_cooling_kW": 3.320602447230115
+          },
+          "glazing+floor": {
+            "heating_MWh": 1.9175414926850447,
+            "cooling_MWh": 2.92008328797411,
+            "peak_heating_kW": 2.6429296886814866,
+            "peak_cooling_kW": 3.316247957009041
+          },
+          "solar+glazing+floor": {
+            "heating_MWh": 1.8238085836181606,
+            "cooling_MWh": 3.2231836514795864,
+            "peak_heating_kW": 2.6335287322476306,
+            "peak_cooling_kW": 3.3619750226301566
+          },
+          "beam_only": {
+            "heating_MWh": 2.4631261533895636,
+            "cooling_MWh": 2.64987642253236,
+            "peak_heating_kW": 2.866762080278916,
+            "peak_cooling_kW": 3.275209909160031
+          },
+          "diffuse_only": {
+            "heating_MWh": 2.275798489820588,
+            "cooling_MWh": 3.2344034314901804,
+            "peak_heating_kW": 2.856509119143674,
+            "peak_cooling_kW": 3.536831575481085
+          },
+          "intermediate_u": {
+            "heating_MWh": 2.217566615699167,
+            "cooling_MWh": 2.920266170397098,
+            "peak_heating_kW": 2.765237473394667,
+            "peak_cooling_kW": 3.3964834895840705
+          }
+        },
+        "contributions_MWh": {
+          "solar": 0.09585777256532754,
+          "glazing": 0.38955654987559485,
+          "floor": 0.10747610265000558
+        },
+        "baseline_excess_MWh": 0.6026990087090884,
+        "combined_minus_max_MWh": 0.009808583618160505
+      },
+      "2C": {
+        "runs": {
+          "baseline": {
+            "heating_MWh": 2.3882075705039427,
+            "cooling_MWh": 2.5445503678850256,
+            "peak_heating_kW": 2.9309283863571145,
+            "peak_cooling_kW": 3.1085720027066635
+          },
+          "solar": {
+            "heating_MWh": 2.292213914397833,
+            "cooling_MWh": 2.8065324353765844,
+            "peak_heating_kW": 2.915935747591042,
+            "peak_cooling_kW": 3.1494962283122785
+          },
+          "glazing": {
+            "heating_MWh": 1.9210681889116206,
+            "cooling_MWh": 2.808223559060449,
+            "peak_heating_kW": 2.6928351198225946,
+            "peak_cooling_kW": 3.1357376324079267
+          },
+          "solar+glazing": {
+            "heating_MWh": 1.8306501561241486,
+            "cooling_MWh": 3.0899383605328925,
+            "peak_heating_kW": 2.6771103664412474,
+            "peak_cooling_kW": 3.1966574673755677
+          },
+          "floor": {
+            "heating_MWh": 2.232696398451487,
+            "cooling_MWh": 2.390918713988767,
+            "peak_heating_kW": 2.86346493393577,
+            "peak_cooling_kW": 2.9027651263141308
+          },
+          "solar+floor": {
+            "heating_MWh": 2.1364587663321424,
+            "cooling_MWh": 2.6518180976085897,
+            "peak_heating_kW": 2.8442587355472906,
+            "peak_cooling_kW": 2.944296214458849
+          },
+          "glazing+floor": {
+            "heating_MWh": 1.772822724749608,
+            "cooling_MWh": 2.650374328470013,
+            "peak_heating_kW": 2.626714650778107,
+            "peak_cooling_kW": 2.929460254224845
+          },
+          "solar+glazing+floor": {
+            "heating_MWh": 1.6827232936494823,
+            "cooling_MWh": 2.9315262392114705,
+            "peak_heating_kW": 2.6067448446356885,
+            "peak_cooling_kW": 2.976852343296985
+          },
+          "beam_only": {
+            "heating_MWh": 2.4489256281864717,
+            "cooling_MWh": 2.421444162281435,
+            "peak_heating_kW": 2.933272712596644,
+            "peak_cooling_kW": 3.0174666148011857
+          },
+          "diffuse_only": {
+            "heating_MWh": 2.2355529343635703,
+            "cooling_MWh": 2.9354357911983224,
+            "peak_heating_kW": 2.9135825397979915,
+            "peak_cooling_kW": 3.2399416423995553
+          },
+          "intermediate_u": {
+            "heating_MWh": 2.1507983912719246,
+            "cooling_MWh": 2.6706931789527864,
+            "peak_heating_kW": 2.8121417510663833,
+            "peak_cooling_kW": 3.1224791908421174
+          }
+        },
+        "contributions_MWh": {
+          "solar": 0.09314030655321466,
+          "glazing": 0.46053119008758797,
+          "floor": 0.1518127802136578
+        },
+        "baseline_excess_MWh": 0.5742075705039427,
+        "combined_minus_max_MWh": -0.1312767063505178
+      }
+    }
+  }
+}

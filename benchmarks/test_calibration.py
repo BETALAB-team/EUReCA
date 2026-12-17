@@ -65,3 +65,31 @@ def test_corrupt_cache(tmp_path):
     (tmp_path / "denver.epw").write_bytes(b"wrong station")
     with pytest.raises(ValueError, match="Checksum mismatch"):
         fetch(tmp_path, "denver.epw")
+
+
+def test_tabulated_window_components_and_independent_optics():
+    from heating_bias import WindowSolar
+
+    inputs = {"AOI": np.array([0., 45., 90.])}
+    base = WindowSolar()
+    original, diffuse = base.glazing(inputs, base.original)
+    beam_only, unchanged = WindowSolar(beam=True).glazing(inputs, base.original)
+    np.testing.assert_allclose(beam_only, [.769, .733, 0.])
+    assert unchanged == diffuse
+    unchanged, diffuse_only = WindowSolar(diffuse=True).glazing(inputs, base.original)
+    np.testing.assert_array_equal(unchanged, original)
+    assert diffuse_only == pytest.approx(.670)
+    for solar in (base, WindowSolar(beam=True, diffuse=True)):
+        total, d = solar.glazing(inputs, base.original)
+        rad, dr = solar.glazing(inputs, base.original, "_rad")
+        conv, dc = solar.glazing(inputs, base.original, "_conv")
+        np.testing.assert_allclose(rad + conv, total, atol=1e-12)
+        assert dr + dc == pytest.approx(d)
+
+
+def test_heating_attribution_shares_interactions():
+    from heating_bias import attribution
+
+    # A two-unit solar effect plus a six-unit glazing/floor interaction.
+    result = attribution([10., 8., 10., 8., 10., 8., 4., 2.])
+    assert result == pytest.approx({"solar": 2., "glazing": 3., "floor": 3.})
