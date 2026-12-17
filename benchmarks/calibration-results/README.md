@@ -231,3 +231,53 @@ temperature is still −0.04 °C against 0.6–2.2 °C. In 600 the heating peak
 is 2.980 kW against 3.020–3.359 kW. All other checks pass. This bounds
 the sensitivity to accessible storage, without establishing that all the
 finish participates on an hourly time scale. Production defaults stay unchanged.
+
+## 1C insulated floor storage
+
+Run `python benchmarks/floor_storage.py --out floor-storage.json` for the
+[capacities and 40 annual simulations](floor-storage.json). Each finish
+is a single homogeneous slab over massless insulation. A 24-hour sinusoid
+drives the room side. The far side of the insulation is held fixed.
+The effective capacity is the amplitude of the stored energy per m² per
+kelvin, computed from the difference between front and rear heat flux
+amplitudes **as complex phasors** divided by angular frequency and the
+driving temperature amplitude. A separate 256-cell finite-volume solution
+agrees within 0.001% for both finishes, with and without a surface film,
+for insulated and zero-flux rear boundaries.
+
+| Case | Partition | Mirrored | Insulated, air driven | Insulated, surface driven | Physical limit |
+|---|---:|---:|---:|---:|---:|
+| 600 | 9.67 | 18.67 | 18.52 | 19.34 | 19.50 |
+| 900 | 46.81 | 64.71 | 64.57 | 109.08 | 112.00 |
+
+Units are kJ/(m² K). The mirrored result is exactly the zero-flux rear
+solution with a room-side resistance of 1/6.7 m² K/W. Finite insulation
+changes the heavyweight result by just 0.13 kJ/(m² K). The large difference
+comes from whether the driving temperature is room air or the finish surface.
+The 1C network already includes room-to-surface and surface-to-mass links.
+Using the surface response avoids embedding another room film in this storage
+estimate, but the aggregate network does not resolve a separate floor surface.
+Agreement with the slab equation alone cannot validate that mapping.
+
+The benchmark assigns each candidate to the finish before calculating zone
+capacity and effective mass area. Geometry, steady floor loss, gains and
+controls remain fixed. With the previous pressure and glazing assumptions,
+original optics and surface-driven storage, the results are as follows.
+
+| Case | Heat MWh | Cool MWh | Peak heat kW | Peak cool kW | Min °C | Mean °C | Max °C |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 600 | 4.038 | 5.652 | 2.981 | 6.163 | −11.60 | 25.50 | 65.65 |
+| 900 | 1.733 | 2.688 | 2.588 | 3.054 | −0.15 | 25.52 | 45.17 |
+
+Twelve of fourteen comparisons fall within the peer ranges. The 600 heating
+peak is 0.039 kW below the minimum. The 900 free-floating minimum is 0.75 °C
+too low even though the annual mean is in range. The full physical capacity
+limit still misses those two checks. Increasing capacity beyond that limit
+would be unphysical. With nominal glazing and density, surface-driven storage
+alone lowers heating from 4.967 to 4.706 MWh in 600 and from 2.622 to 2.315
+MWh in 900. Neither reaches its heating range on storage changes alone.
+
+This experiment applies only to the insulated finish in the benchmark.
+An ordinary internal slab can exchange heat at both faces. Applying a one-sided
+response to both sides of that slab could double-count storage. No production
+defaults or 2C calculations changed.

@@ -127,3 +127,40 @@ def test_interior_solar_budget(model):
     assert air == 80.
     np.testing.assert_allclose(surface + mass, 120. + .965*light)
     np.testing.assert_allclose(mass, 90. + (.5 if model == "1C" else .642)*light)
+
+
+@pytest.mark.parametrize("case", [600, 900])
+@pytest.mark.parametrize("film", [0., 1/6.7])
+@pytest.mark.parametrize("back", [0., 1/25.])
+def test_floor_daily_storage_against_finite_volumes(case, film, back):
+    """Solve a unit daily sinusoid with a separate cell-centred conduction model."""
+    from scipy.linalg import solve_banded
+    from floor_storage import daily_capacity, floor_finish
+
+    finish = floor_finish(case)
+    depth, conductivity, cp, rho = finish
+    cells = 256
+    dx = depth / cells
+    g = conductivity / dx
+    front = 1 / (film + .5/g)
+    rear = back / (1 + .5*back/g)
+    capacity = dx*cp*rho
+    matrix = np.zeros((3, cells), dtype=complex)
+    matrix[0, 1:] = matrix[2, :-1] = -g
+    matrix[1] = 2*g + 2j*np.pi*capacity/86400
+    matrix[1, 0] += front - g
+    matrix[1, -1] += rear - g
+    rhs = np.zeros(cells)
+    rhs[0] = front
+    temperatures = solve_banded((1, 1), matrix, rhs)
+    stored = abs(capacity * temperatures.sum())
+    assert daily_capacity(finish, film=film, back=back) == pytest.approx(stored, rel=1e-5)
+
+
+@pytest.mark.parametrize("case", [600, 900])
+def test_mirrored_finish_matches_insulated_back_with_air_film(case):
+    from floor_storage import capacities
+
+    values = capacities(case)
+    assert values["mirror"] == pytest.approx(values["adiabatic_air"], rel=1e-10)
+    assert 0 < values["insulated_air"] < values["insulated_surface"] < values["physical_limit"]

@@ -237,9 +237,13 @@ PEERS = {
 }
 
 
+def floor_finish(case):
+    return (.080, 1.130, 1000., 1400.) if case == 900 else (.025, .14, 1200., 650.)
+
+
 def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=False,
             window_u=2.7, solar=None, redistribute=None, free_float=False,
-            full_floor_capacity=False):
+            full_floor_capacity=False, floor_capacity=None):
     """Keep the nominal case fixed unless running an explicit sensitivity check."""
     heavy = case == 900
     inner = ([(.0615, .04, 1400., 10.), (.1, .510, 1000., 1400.)] if heavy else
@@ -247,16 +251,19 @@ def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=Fals
     wall = assembly("wall", [(.009, .14, 900., 530.), *inner])
     roof = assembly("roof", [(.019, .14, 900., 530.), (.1118, .04, 840., 12.),
                              (.010, .16, 840., 950.)], "Roof")
-    finish = (.080, 1.130, 1000., 1400.) if heavy else (.025, .14, 1200., 650.)
+    finish = floor_finish(case)
     # The internal-mass formulation represents a partition with two exposed
     # faces. Mirror the finish across its insulated backing for a sensitivity
     # run only. The physical finish thickness in the loss term stays unchanged.
     floor = assembly("floor", [finish, finish] if mirror_floor else [finish], "IntFloor")
-    if full_floor_capacity:
-        if model != "1C" or mirror_floor:
-            raise ValueError("Full floor capacity replaces the 1C floor approximation")
+    if floor_capacity is not None or full_floor_capacity:
+        if model != "1C" or mirror_floor or (full_floor_capacity and floor_capacity is not None):
+            raise ValueError("Choose one floor capacity approximation for 1C")
         # Upper bound on accessible storage in the physical finish, J/(m² K).
-        floor.k_est = finish[0] * finish[2] * finish[3]
+        physical = finish[0] * finish[2] * finish[3]
+        floor.k_est = physical if full_floor_capacity else floor_capacity
+        if not 0 < floor.k_est <= physical:
+            raise ValueError("Floor capacity must be positive and within physical storage")
     glass = SimpleWindow("double", window_u, .789, frame_factor=.001,
                          shading_coef_int=1., shading_coef_ext=1.)
     z = box(8., 6., 2.7, [wall]*4, roof, floor, glass, 12.)
