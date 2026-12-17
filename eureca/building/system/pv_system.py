@@ -51,6 +51,13 @@ from eureca_building.weather import WeatherFile
 from eureca_building.config import CONFIG
 #class
 
+def _without_storage(electricity, production):
+    """No battery losses or stored energy when sizing yields zero capacity."""
+    net = np.asarray(electricity) - np.asarray(production)
+    return (np.zeros_like(net), np.zeros_like(net), np.zeros_like(net),
+            np.maximum(-net, 0.), np.maximum(net, 0.), np.minimum(production, electricity))
+
+
 class PV_system():
     """
     Models a photovoltaic system and battery storage for a thermal zone.
@@ -175,7 +182,7 @@ class PV_system():
         and taken from battery. therefore it is also capable of calculating the grid 
         electricity.
         returns:
-            State: battery charge level in [Ah]
+            State: fraction of capacity charged, zero when no storage is sized
             tobattery: energy stored in batteries at each timestep [Wh]
             frombattery: energy taken from the batteries at each timestep [Wh]
             togrid: energy giveb to grid at each timestep [Wh]
@@ -193,6 +200,8 @@ class PV_system():
         solar_save_window_evolution=np.array([np.min(np.cumsum(state_evolution[x:x+solar_save_window])) for x in range(len(state_evolution))])
         solar_save_window_evolution[solar_save_window_evolution<0]=0
         self.battery_parameters['capacity']=np.quantile(solar_save_window_evolution,0.8)/self.battery_parameters['voltage']
+        if self.battery_parameters["capacity"] == 0:
+            return list(_without_storage(electricity, pv_prod))
 
         # net_prod = np.clip(state_evolution, None, 0) # Only negative values (surplus production)
         # net_prod_int = -1 * np.array([np.sum(net_prod[x:x+solar_save_window]) for x in range(len(net_prod))]) # Wh

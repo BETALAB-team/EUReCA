@@ -7,6 +7,7 @@ from numba import config, njit
 from .physics import _sensible_balance as sb
 from .physics.fluids_properties import air_properties, vapour_properties
 from .system.air_handling_unit import AirHandlingUnit
+from .system.pv_system import _without_storage
 from .system.systems import HeatingFromParams, CoolingFromParams, Heating_EN15316, Cooling_EN15316
 from .thermal_zone import ThermalZone
 
@@ -369,6 +370,8 @@ def battery(pv, electricity, production):
     net = electricity-np.asarray(production)
     capacity = np.quantile(_window_minimum(net, 24), 0.8)/voltage
     params["capacity"] = capacity
+    if capacity == 0:
+        return _without_storage(electricity, production)
     balance = -net
     state, change = _battery(balance, params["initial_charge"]*voltage*capacity,
                              params["min_charge"]*voltage*capacity, params["max_charge"]*voltage*capacity,

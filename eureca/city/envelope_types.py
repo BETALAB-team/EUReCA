@@ -37,16 +37,30 @@ def load_envelopes(path):
     except FileNotFoundError:
         raise FileNotFoundError(f'ERROR Failed to open the archetype xlsx file {path}... Insert a proper path')
 
+    constructions = construction_dataset.constructions_dict
+    # URBEM can reference the asymmetric ground assembly twice even though
+    # a symmetric ceiling is defined. Never infer an ID from row position.
+    ceilings = {}
+    for assembly in constructions.values():
+        if assembly.construction_type == "IntCeiling":
+            ceilings.setdefault(assembly.name, []).append(assembly)
+
     envelopes_by_name = {}
     for envelope_id in envelopes.index:
         try:
             row = envelopes.loc[envelope_id]
-            constructions = construction_dataset.constructions_dict
+            ceiling = constructions[row["IntCeiling"]]
+            if (row["IntCeiling"] == row["GroundFloor"]
+                    and ceiling.construction_type == "GroundFloor"
+                    and ceiling.name == f"{row['name']}_floor_Asim"):
+                matches = ceilings.get(f"{row['name']}_floor_Sim", ())
+                if len(matches) == 1:
+                    ceiling = matches[0]
             envelope = EnvelopeType(
                 name=row["name"],
                 roof=constructions[row["Roof"]],
                 ground_floor=constructions[row["GroundFloor"]],
-                interior_ceiling=constructions[row["IntCeiling"]],
+                interior_ceiling=ceiling,
                 external_wall=constructions[row["ExtWall"]],
                 interior_wall=constructions[row["IntWall"]],
                 window=construction_dataset.windows_dict[row["Window"]],
