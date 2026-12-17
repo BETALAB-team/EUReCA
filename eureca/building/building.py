@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from eureca.config import CONFIG
+from eureca.building._result_export import write_building_csv
 from eureca.building.physics._auxiliary_function_for_monthly_calc import get_monthly_value_from_annual_vector
 from eureca.building.thermal_zone import ThermalZone
 from eureca.building.system.pv_system import PV_system
@@ -537,7 +538,7 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
             if not os.path.isdir(output_folder):
                 os.mkdir(output_folder)
             if output_type == 'csv':
-                total.to_csv(os.path.join(output_folder, f"Results {self.name}.csv"), float_format='%.2f', index = False, sep =";")
+                write_building_csv(total, os.path.join(output_folder, f"Results {self.name}.csv"))
             elif output_type == 'parquet':
                 total.to_parquet(os.path.join(output_folder, f"Results {self.name}.parquet.snappy"), engine="pyarrow", compression = "snappy")
             else:

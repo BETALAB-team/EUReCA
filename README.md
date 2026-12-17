@@ -168,6 +168,46 @@ writes results and logs to the selected output directory. Use `--config` to
 select a different simulation settings JSON. If running from an installed
 package, pass `--input-dir` with the path to a copy of the example inputs.
 
+#### Choose CSV files after simulation
+
+For a district run, defer the hourly building CSVs and keep the standard
+district summaries. Each call to `export_csv` reads the saved results without
+running a solver. IDs are the keys in `city.buildings_objects`.
+
+~~~python
+city.simulate(print_single_building_results=False)
+city.export_csv(building_ids=["18"], summaries=False)  # one building
+city.export_csv(output_folder="all-results")           # all buildings and summaries
+city.release_building_results()                        # remove the temporary archive
+~~~
+
+* Set `export_csv=False` in `simulate` to skip summary CSVs as well. Use
+  `export_geojson=False` to skip the GeoJSON. Summary tables remain available
+  as `city.district_hourly_results` and `city.buildings_summary`.
+* Use `city.export_csv(buildings=False)` for just the summaries.
+* With individual files disabled, the default temporary archive lasts until
+  the next successful run, explicit release or destruction of the City object.
+  Allow about 1.4 GB of free temporary storage for the 1,000-building example.
+  Set `retain_building_results=False` to skip the archive when only summaries
+  are needed. Discarded building traces require a new simulation to recover.
+* Pass `archive_dir="run-01"` for a **new** directory that survives process
+  exit. Later use `from eureca.city import export_building_csv` and call
+  `export_building_csv("run-01", "selected", building_ids=["18"])`.
+  Omit the IDs to write all building files. Persistent archives contain
+  building traces only. Keep the summary files if needed after process exit.
+
+The CLI supports the same workflow. The second command reads the archive
+without requiring weather or model inputs. Repeat `--building-id` for several
+buildings or omit it for all. Use `--summaries-only` for a run without an
+archive. With the configuration's `Print single building results` disabled
+or `--no-csv`, the CLI prints the generated archive path unless summaries-only
+mode is selected.
+
+~~~sh
+python -m eureca.city --defer-building-csv run-01 --output-dir summaries
+python -m eureca.city --export-building-csv run-01 --building-id 18 --output-dir selected
+~~~
+
 #### Urban shading
 
 When shading is enabled, choose `shading_backend` in Python or

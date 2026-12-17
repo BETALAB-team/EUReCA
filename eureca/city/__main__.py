@@ -30,7 +30,25 @@ def main(argv=None):
                         help="urban direct-beam shading method (default: dynamic)")
     parser.add_argument("--lobe-min-buildings", type=int,
                         help="in dynamic mode, use lobe at or above this building count")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--defer-building-csv", type=Path, metavar="ARCHIVE",
+                      help="save hourly building data in a new directory for later CSV export")
+    mode.add_argument("--export-building-csv", type=Path, metavar="ARCHIVE",
+                      help="export a saved archive without running the simulation")
+    mode.add_argument("--summaries-only", action="store_true",
+                      help="skip individual building files and discard hourly building data")
+    parser.add_argument("--building-id", action="append", help="repeat to export selected IDs")
+    parser.add_argument("--no-csv", action="store_true", help="skip CSV output during simulation")
     args = parser.parse_args(argv)
+    if args.building_id and not args.export_building_csv:
+        parser.error("--building-id requires --export-building-csv")
+    if args.export_building_csv:
+        if args.no_csv:
+            parser.error("--no-csv conflicts with --export-building-csv")
+        from eureca.city import export_building_csv
+        files = export_building_csv(args.export_building_csv, args.output_dir, args.building_id)
+        print(f"Exported {len(files)} building CSV files to {args.output_dir}")
+        return
 
     input_dir = args.input_dir.resolve()
     config_path = args.config or input_dir / "Example_District_Config.json"
@@ -43,7 +61,7 @@ def main(argv=None):
     from eureca_building.config import load_config
 
     # City imports the active configuration when its module is loaded.
-    load_config(settings)
+    config = load_config(settings)
     from eureca.city.city import City
 
     city = City(
@@ -60,7 +78,17 @@ def main(argv=None):
         _validate_calendar_grid=True,
     )
     print(f"Shading: {city.shading_backend} -> {city.resolved_shading_backend}")
-    city.simulate(output_type="csv")
+    immediate = (config.print_single_building_results and not args.no_csv
+                 and not args.summaries_only and not args.defer_building_csv)
+    archive = args.defer_building_csv
+    if not immediate and not args.summaries_only and archive is None:
+        from uuid import uuid4
+        archive = output_dir / f"building-results-{uuid4().hex[:12]}"
+    city.simulate(print_single_building_results=immediate, output_type="csv",
+                  export_csv=not args.no_csv, archive_dir=archive,
+                  retain_building_results=archive is not None)
+    if archive:
+        print(f"Building archive saved to {archive.resolve()}")
 
 
 if __name__ == "__main__":
