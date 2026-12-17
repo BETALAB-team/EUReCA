@@ -95,3 +95,56 @@ def test_cityjson_cube_matches_geojson(tmp_path, monkeypatch):
         np.testing.assert_allclose(vertices.max(axis=0), np.array(origin) + side_length,
                                    rtol=0, atol=1e-8)
     assert city.output_geojson.geometry.iloc[0].equals(reference.output_geojson.geometry.iloc[0])
+
+
+@pytest.mark.parametrize("model", ["1C", "2C"])
+@pytest.mark.parametrize("floors, mixed", [(4, False), (4, True), (2, True), (1, True)])
+def test_geojson_occupied_space_and_mass(tmp_path, monkeypatch, model, floors, mixed):
+    from eureca.config import CONFIG
+
+    monkeypatch.setattr(CONFIG, "output_path", str(tmp_path))
+    from eureca.city.city import City
+    from eureca.city.envelope_types import load_envelopes
+
+    envelopes = load_envelopes(str(INPUTS / "Materials.xlsx"))
+    # The courtyard removes 4 m2 and the detached part adds 4 m2.
+    geometry = {"type": "MultiPolygon", "coordinates": [
+        [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]],
+         [[2, 2], [2, 4], [4, 4], [4, 2], [2, 2]]],
+        [[[20, 0], [22, 0], [22, 2], [20, 2], [20, 0]]],
+    ]}
+    for coeff in (0.8, 1.2):
+        props = {"id": 1, "Name": "test", "Envelope": "1981-1990",
+                 "Floors": floors, "Height": 3.0 * floors, "End Use": "services",
+                 "Upper End Use": "services", "Lower End Use": "food" if mixed else "",
+                 "ExtWallCoeff": coeff, "VolCoeff": 0.75}
+        path = tmp_path / "district.geojson"
+        path.write_text(json.dumps({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": props, "geometry": geometry}
+        ]}), encoding="utf-8")
+        city = City.__new__(City)
+        city._City__city_surfaces = []
+        city.shading_calculation = False
+        city.building_model = model
+        city.envelopes_dict = envelopes
+        city.buildings_creation_from_geojson(str(path))
+        zones = city.buildings_objects["1"]._thermal_zones_list
+        split = mixed and floors > 1
+        counts = [floors - 1, 1] if split else [floors]
+        assert len(zones) == len(counts)
+        if mixed and floors == 1:
+            assert city.buildings_info["1"]["End Use"] == "food"
+        for i, (zone, count) in enumerate(zip(zones, counts)):
+            def area(kind):
+                return sum(s._area for s in zone._surface_list if s.surface_type == kind)
+
+            assert zone._net_floor_area == pytest.approx(100 * count)
+            assert zone._volume == pytest.approx(225 * count)
+            assert zone.number_of_units == round(100 * count / 77)
+            assert area("IntWall") == pytest.approx(250 * count)
+            assert area("IntFloor") == pytest.approx(100 * (count - (i == len(zones) - 1)))
+            assert area("IntCeiling") == pytest.approx(100 * (count - (i == 0)))
+            assert area("Roof") == pytest.approx(100 * coeff if i == 0 else 0)
+            assert area("GroundFloor") == pytest.approx(100 * coeff if i == len(zones) - 1 else 0)
+            assert area("ExtWall") == pytest.approx(56 * 3 * count * coeff)
+            assert (zone.Cm if model == "1C" else zone.C1IW) > 1e5
