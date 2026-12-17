@@ -41,8 +41,8 @@
       }
     },
     "2C": {
-      "capacity_multiplier": 0.5000000000000002,
-      "convective_fraction": 0.9999999999999861,
+      "capacity_multiplier": 0.5000000000000001,
+      "convective_fraction": 0.9999999999999999,
       "active_bounds": [
         -1,
         1
@@ -50,33 +50,33 @@
       "train": {
         "baseline": {
           "hours": 57,
-          "rmse_W": 148.42469844222748,
-          "mae_W": 102.2514650864519,
-          "nmbe_pct": -14.56559137342478,
-          "cvrmse_pct": 39.89069630382999
+          "rmse_W": 141.495224159712,
+          "mae_W": 98.25074830756357,
+          "nmbe_pct": -12.673388528675249,
+          "cvrmse_pct": 38.02832732447432
         },
         "fit": {
           "hours": 57,
-          "rmse_W": 136.38693505738053,
-          "mae_W": 96.90502030652364,
-          "nmbe_pct": -9.027050432678704,
-          "cvrmse_pct": 36.65542098643257
+          "rmse_W": 127.79959170878948,
+          "mae_W": 87.69467117590723,
+          "nmbe_pct": -8.700419027138613,
+          "cvrmse_pct": 34.34748228640082
         }
       },
       "holdout": {
         "baseline": {
           "hours": 48,
-          "rmse_W": 242.46782302018065,
-          "mae_W": 197.20539358036694,
-          "nmbe_pct": -7.326668102800107,
-          "cvrmse_pct": 10.547729879275257
+          "rmse_W": 219.50972501101154,
+          "mae_W": 171.79195024712087,
+          "nmbe_pct": -6.377497681262986,
+          "cvrmse_pct": 9.549016675492798
         },
         "fit": {
           "hours": 48,
-          "rmse_W": 134.6352623860561,
-          "mae_W": 108.48545530456151,
-          "nmbe_pct": -0.31133212511345754,
-          "cvrmse_pct": 5.856844682254078
+          "rmse_W": 122.5106763251964,
+          "mae_W": 94.87606326096552,
+          "nmbe_pct": -0.2902117493594801,
+          "cvrmse_pct": 5.329406207841207
         }
       }
     }
@@ -119,7 +119,7 @@
       },
       "2C": {
         "heating_MWh": {
-          "value": 5.488892951617625,
+          "value": 5.311911631913275,
           "peer_range": [
             3.993,
             4.504
@@ -127,7 +127,7 @@
           "in_range": false
         },
         "cooling_MWh": {
-          "value": 6.032111577547125,
+          "value": 5.805225704162319,
           "peer_range": [
             5.432,
             6.162
@@ -135,7 +135,7 @@
           "in_range": true
         },
         "peak_heating_kW": {
-          "value": 3.5958195594417477,
+          "value": 3.5711415144235317,
           "peer_range": [
             3.02,
             3.359
@@ -143,7 +143,7 @@
           "in_range": false
         },
         "peak_cooling_kW": {
-          "value": 6.312088883693832,
+          "value": 6.189606010876537,
           "peer_range": [
             5.422,
             6.481
@@ -189,7 +189,7 @@
       },
       "2C": {
         "heating_MWh": {
-          "value": 3.9395865477187955,
+          "value": 2.5946432472277294,
           "peer_range": [
             1.379,
             1.814
@@ -197,15 +197,15 @@
           "in_range": false
         },
         "cooling_MWh": {
-          "value": 4.088824641576423,
+          "value": 2.4654351841958184,
           "peer_range": [
             2.267,
             2.714
           ],
-          "in_range": false
+          "in_range": true
         },
         "peak_heating_kW": {
-          "value": 3.2544305709248484,
+          "value": 3.0432691389950977,
           "peer_range": [
             2.443,
             2.778
@@ -213,12 +213,78 @@
           "in_range": false
         },
         "peak_cooling_kW": {
-          "value": 4.4041185921236465,
+          "value": 3.1202253515721203,
           "peer_range": [
             2.556,
             3.376
           ],
-          "in_range": false
+          "in_range": true
+        }
+      }
+    }
+  },
+  "heating_sensitivity": {
+    "600": {
+      "1C": {
+        "mean_density_kg_m3": 0.9884248772260696,
+        "pressure_only": {
+          "heating_MWh": 4.7325473990941695,
+          "cooling_MWh": 5.733279785723236
+        },
+        "mirrored_floor_only": {
+          "heating_MWh": 4.7240575904897275,
+          "cooling_MWh": 5.350262428844733
+        },
+        "combined": {
+          "heating_MWh": 4.491301254686738,
+          "cooling_MWh": 5.4224451439448345
+        }
+      },
+      "2C": {
+        "mean_density_kg_m3": 0.9884248772260696,
+        "pressure_only": {
+          "heating_MWh": 5.077135566170336,
+          "cooling_MWh": 5.875765948690558
+        },
+        "mirrored_floor_only": {
+          "heating_MWh": 5.003576959804272,
+          "cooling_MWh": 5.416348701921258
+        },
+        "combined": {
+          "heating_MWh": 4.770846226464699,
+          "cooling_MWh": 5.487918912840536
+        }
+      }
+    },
+    "900": {
+      "1C": {
+        "mean_density_kg_m3": 0.9884248772260696,
+        "pressure_only": {
+          "heating_MWh": 2.4166990087090885,
+          "cooling_MWh": 2.794943910582877
+        },
+        "mirrored_floor_only": {
+          "heating_MWh": 2.5106704749180544,
+          "cooling_MWh": 2.5731080293468978
+        },
+        "combined": {
+          "heating_MWh": 2.3077227149958457,
+          "cooling_MWh": 2.6592491815576405
+        }
+      },
+      "2C": {
+        "mean_density_kg_m3": 0.9884248772260696,
+        "pressure_only": {
+          "heating_MWh": 2.3882075705039427,
+          "cooling_MWh": 2.5445503678850256
+        },
+        "mirrored_floor_only": {
+          "heating_MWh": 2.4373808462521276,
+          "cooling_MWh": 2.314287832288491
+        },
+        "combined": {
+          "heating_MWh": 2.232696398451487,
+          "cooling_MWh": 2.390918713988767
         }
       }
     }

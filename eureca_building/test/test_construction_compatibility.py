@@ -1,8 +1,4 @@
-"""Characterize Construction at e1aaaeb for a future namespace migration.
-
-The numerical expectations record EUReCA's current outputs. Independent
-reference calculations for ISO 13790 and VDI 6007 are outside this fixture.
-"""
+"""Construction compatibility and room-side VDI response tests."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -76,28 +72,45 @@ def test_manual_layers_pin_iso_and_vdi_parameters(layers):
     np.testing.assert_allclose(
         wall._A1n_t2,
         [
-            [0.8662483516873893 + 0.7535228306459518j, 0.3905068635987079 + 0.16804078166865527j],
-            [-2.294649255760644 + 6.918924746365542j, 0.6283268898454853 + 2.127374080872109j],
+            [0.6283268898454853 + 2.127374080872109j, 0.3905068635987079 + 0.16804078166865527j],
+            [-2.294649255760644 + 6.918924746365542j, 0.8662483516873893 + 0.7535228306459518j],
         ],
         rtol=REL_TOL, atol=0,
     )
     np.testing.assert_allclose(
         wall._A1n_t7,
         [
-            [0.9890576653992931 + 0.21770973920835032j, 0.40534622814284416 + 0.04819356774057178j],
-            [-0.1881878379167806 + 2.0408720272314387j, 0.9696049911434835 + 0.6138144483657128j],
+            [0.9696049911434835 + 0.6138144483657128j, 0.40534622814284416 + 0.04819356774057178j],
+            [-0.1881878379167806 + 2.0408720272314387j, 0.9890576653992931 + 0.21770973920835032j],
         ],
         rtol=REL_TOL, atol=0,
     )
     assert wall._VDI6007_surface_params(12.5, False) == pytest.approx(
-        (0.003656186409697608, 1815796.2459444557), rel=REL_TOL,
+        (0.010197177766334308, 644023.6910148143), rel=REL_TOL,
     )
     assert wall._VDI6007_surface_params(12.5, True) == pytest.approx(
-        (0.003656186409697608, 2076815.1019006993), rel=REL_TOL,
-    )
-    assert reversed_wall._VDI6007_surface_params(12.5, True) == pytest.approx(
         (0.010197177766334308, 1101704.8548214554), rel=REL_TOL,
     )
+    assert reversed_wall._VDI6007_surface_params(12.5, True) == pytest.approx(
+        (0.003656186409697608, 2076815.1019006993), rel=REL_TOL,
+    )
+
+
+def test_vdi_exposed_masonry_stores_more_heat_than_insulated_masonry():
+    insulation = Material("insulation", 0.0615, 0.04, 1400., 10.)
+    masonry = Material("masonry", 0.1, 0.51, 1000., 1400.)
+    exposed = Construction("exposed", [insulation, masonry])
+    covered = Construction("covered", [masonry, insulation])
+    assert exposed._u_value == pytest.approx(covered._u_value)
+    for attr in ("_A1n_t2", "_A1n_t7"):
+        inside = getattr(Construction("inside", [masonry]), attr)
+        outside = getattr(Construction("outside", [insulation]), attr)
+        np.testing.assert_allclose(getattr(exposed, attr), inside @ outside)
+    r_in, c_in = exposed._VDI6007_surface_params(1., True)
+    r_out, c_out = covered._VDI6007_surface_params(1., True)
+    assert r_in < r_out
+    assert c_in > c_out
+    assert c_in == pytest.approx(0.1 * 1000 * 1400, rel=0.05)
 
 
 def test_workbook_preserves_material_references_and_both_creation_paths():
@@ -118,7 +131,7 @@ def test_workbook_preserves_material_references_and_both_creation_paths():
         (66213.61902135333, 65884.33907396045, 66048.97904765689), rel=REL_TOL,
     )
     assert wall._VDI6007_surface_params(12.5, True) == pytest.approx(
-        (0.007634101213167363, 5215336.112097237), rel=REL_TOL,
+        (0.013715681194074084, 3057420.370414275), rel=REL_TOL,
     )
     equivalent, = roof.materials_list
     assert type(equivalent) is Material
@@ -146,10 +159,10 @@ def test_vdi_area_edge_behavior(layers):
 
     # These are legacy input behaviors, including the zero-area substitution.
     assert wall._VDI6007_surface_params(0.0, False) == pytest.approx(
-        (457023.30121220095, 0.014526369967555646), rel=REL_TOL,
+        (1274647.2207917885, 0.005152189528118514), rel=REL_TOL,
     )
     assert wall._VDI6007_surface_params(-12.5, False) == pytest.approx(
-        (-0.003656186409697608, -1815796.2459444557), rel=REL_TOL,
+        (-0.010197177766334308, -644023.6910148143), rel=REL_TOL,
     )
     with pytest.raises(TypeError, match="input sup is not a float"):
         wall._VDI6007_surface_params(12, False)

@@ -230,7 +230,8 @@ PEERS = {
 }
 
 
-def bestest(weather, case, model):
+def bestest(weather, case, model, *, infiltration_density=1.2, mirror_floor=False):
+    """Keep the nominal case fixed unless running an explicit sensitivity check."""
     heavy = case == 900
     inner = ([(.0615, .04, 1400., 10.), (.1, .510, 1000., 1400.)] if heavy else
              [(.066, .04, 840., 12.), (.012, .16, 840., 950.)])
@@ -238,7 +239,10 @@ def bestest(weather, case, model):
     roof = assembly("roof", [(.019, .14, 900., 530.), (.1118, .04, 840., 12.),
                              (.010, .16, 840., 950.)], "Roof")
     finish = (.080, 1.130, 1000., 1400.) if heavy else (.025, .14, 1200., 650.)
-    floor = assembly("floor", [finish], "IntFloor")
+    # The internal-mass formulation represents a partition with two exposed
+    # faces. Mirror the finish across its insulated backing for a sensitivity
+    # run only. The physical finish thickness in the loss term stays unchanged.
+    floor = assembly("floor", [finish, finish] if mirror_floor else [finish], "IntFloor")
     glass = SimpleWindow("double", 2.7, .789, frame_factor=.001,
                          shading_coef_int=1., shading_coef_ext=1.)
     z = box(8., 6., 2.7, [wall]*4, roof, floor, glass, 12.)
@@ -253,7 +257,7 @@ def bestest(weather, case, model):
         forcing = (z.Q_il_kon_I, z.Q_il_str_aw, z.Q_il_str_iw)
         equivalent = np.asarray(z.theta_eq_tot)
     conductance = 48 / ((1.007 if heavy else 1.003)/.04 + finish[0]/finish[1] + .21)
-    conductance += 48*2.7*.414/3600 * 1200
+    conductance += z._volume*.414/3600 * 1000 * infiltration_density
     z.reset_init_values(T=20.)
     power = simulate(z, model, outdoor, equivalent, conductance, forcing,
                      np.full(8760, 20.), np.full(8760, 27.), warmup=1200)
@@ -262,6 +266,18 @@ def bestest(weather, case, model):
     keys = ("heating_MWh", "cooling_MWh", "peak_heating_kW", "peak_cooling_kW")
     return {key: dict(value=float(v), peer_range=[lo, hi], in_range=bool(lo <= v <= hi))
             for key, v, (lo, hi) in zip(keys, values, PEERS[case])}
+
+
+def heating_sensitivity(weather, case, model):
+    """Isolate weather-pressure and floor-storage effects without fitting loads."""
+    density = 1.2 * float(np.mean(weather.hourly_data["out_air_pressure"])) / 101325.
+    result = {"mean_density_kg_m3": density}
+    for name, rho, mirror in (("pressure_only", density, False),
+                              ("mirrored_floor_only", 1.2, True),
+                              ("combined", density, True)):
+        run = bestest(weather, case, model, infiltration_density=rho, mirror_floor=mirror)
+        result[name] = {key: run[key]["value"] for key in ("heating_MWh", "cooling_MWh")}
+    return result
 
 
 def destest(cache):
@@ -290,6 +306,9 @@ def main():
     if args.suite in ("all", "bestest"):
         weather = WeatherFile(str(fetch(args.cache, "denver.epw")), year=2023, height_subdivisions=4)
         report["bestest"] = {str(c): {m: bestest(weather, c, m) for m in SOLVERS} for c in PEERS}
+        report["heating_sensitivity"] = {
+            str(c): {m: heating_sensitivity(weather, c, m) for m in SOLVERS} for c in PEERS
+        }
     if args.suite in ("all", "destest"):
         report["destest"] = destest(args.cache)
     args.out.parent.mkdir(parents=True, exist_ok=True)

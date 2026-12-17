@@ -8,7 +8,12 @@ from calibration import calibrate, fetch, flexlab, predict, simulate
 
 
 @pytest.mark.parametrize("model", ["1C", "2C"])
-def test_compiled_loads_match_timestep(model):
+def test_compiled_loads_match_timestep(model, monkeypatch):
+    from eureca.building import thermal_zone
+
+    # Other test modules load a quarter-hour grid during collection. Match
+    # the fixed hourly network used by calibration.simulate in both solvers.
+    monkeypatch.setattr(thermal_zone.CONFIG, "time_step", 3600)
     zone = flexlab()
     zone.reset_init_values(T=20.)
     outdoor = np.array([20., -10., 35., 15., 30.])

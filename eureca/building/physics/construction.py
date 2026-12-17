@@ -281,20 +281,13 @@ class Construction(object):
                 Av[1, 0, om] = Re_a21 + 1j * Im_a21
             Z_t2[:, :, i] = Av[:, :, 0]
             Z_t7[:, :, i] = Av[:, :, 1]
-        self._A1n_t2 = np.zeros((2, 2, 1), complex)
-        self._A1n_t7 = np.zeros((2, 2, 1), complex)
-        # From inside to outside
-        # self._A1n_t2 = Z_t2[:, :, -1]
-        # self._A1n_t7 = Z_t7[:, :, -1]
-        # for t in range(-2, -self.number_of_layers - 1, -1):
-        #     self._A1n_t2 = np.matmul(self._A1n_t2, Z_t2[:, :, t])
-        #     self._A1n_t7 = np.matmul(self._A1n_t7, Z_t7[:, :, t])
-        # From outside to inside
-        self._A1n_t2 = Z_t2[:, :, 0]
-        self._A1n_t7 = Z_t7[:, :, 0]
-        for t in range(1, self.number_of_layers, 1):
-            self._A1n_t2 = np.matmul(self._A1n_t2, Z_t2[:, :, t])
-            self._A1n_t7 = np.matmul(self._A1n_t7, Z_t7[:, :, t])
+        # Materials are stored outside first. The VDI surface equations use
+        # A[1, 1] for the room side, so compose the layers from inside out.
+        self._A1n_t2 = Z_t2[:, :, -1]
+        self._A1n_t7 = Z_t7[:, :, -1]
+        for t in range(self.number_of_layers - 2, -1, -1):
+            self._A1n_t2 = self._A1n_t2 @ Z_t2[:, :, t]
+            self._A1n_t7 = self._A1n_t7 @ Z_t7[:, :, t]
 
     def _VDI6007_surface_params(self, sup, asim):
         """Calculates vdi6007 params, those which are calculated using the area of the surface

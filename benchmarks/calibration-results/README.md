@@ -10,7 +10,7 @@ python -m pytest benchmarks/test_calibration.py -q
 Use `--suite flexlab`, `--suite bestest` or `--suite destest` for one study.
 The first run downloads public inputs. Set `--cache DIR` to change the default
 `~/.cache/eureca-calibration`. SHA-256 checks cover downloads and cached files.
-The committed [summary](summary.json) was reproduced with an empty cache on
+The committed [summary](summary.json) was regenerated from checksum-verified cached inputs on
 Python 3.12, NumPy 2.2.2, pandas 2.2.3 and Numba 0.61.2.
 
 The benchmark drives the same 1C and 2C sensible kernels as the annual solver
@@ -71,10 +71,10 @@ Case900. Ranges describe peer results. They are not certification criteria.
 |---|---|---:|---:|---:|---:|
 | 600 | Peers | 3.993–4.504 | 5.432–6.162 | 3.020–3.359 | 5.422–6.481 |
 | 600 | 1C | 4.967 | 5.662 | 3.372 | 6.218 |
-| 600 | 2C | 5.489 | 6.032 | 3.596 | 6.312 |
+| 600 | 2C | 5.312 | 5.805 | 3.571 | 6.190 |
 | 900 | Peers | 1.379–1.814 | 2.267–2.714 | 2.443–2.778 | 2.556–3.376 |
 | 900 | 1C | 2.622 | 2.709 | 2.978 | 3.384 |
-| 900 | 2C | 3.940 | 4.089 | 3.254 | 4.404 |
+| 900 | 2C | 2.595 | 2.465 | 3.043 | 3.120 |
 
 The 8 × 6 × 2.7 m room has 12 m² of south glass, 80 W convective and
 120 W radiant gains, 20/27 °C air setpoints and 0.414 ACH with fixed
@@ -88,10 +88,45 @@ labelled Denver-Stapleton has inconsistent coordinates and time zone.
 The weather reader warns at 100% humidity because it tests strictly below
 100%. This EPW spans 5–100% and the benchmark uses sensible loads only.
 
-Annual heating exceeds the peer maximum in every run. The largest gap is
-heavyweight 2C. Isolate losses with a dark, fixed-temperature energy balance,
-then check solar timing, heat storage and radiant distribution with free-float
-cases before changing the underlying physics.
+## Remaining heating bias
+
+Relative to commit `4caae81`, composing VDI layers from the room outward
+lowers 2C heating from 5.489 to 5.312 MWh in case 600 and from 3.940 to
+2.595 MWh in case 900. For the latter wall the effective capacity rises
+from 23.4 to 138.0 kJ/(m� K), close to the 140 kJ/(m� K) of the exposed
+masonry alone. Both 2C cooling totals now lie inside the peer ranges.
+The 1C results are unchanged. The columns below show annual heating in MWh.
+Excess is relative to the upper peer value, before any sensitivity changes.
+
+| Case | Model | Excess | Pressure only | Mirrored floor only | Both | Peer maximum |
+|---|---|---:|---:|---:|---:|---:|
+| 600 | 1C | +0.463 | 4.733 | 4.724 | 4.491 | 4.504 |
+| 600 | 2C | +0.808 | 5.077 | 5.004 | 4.771 | 4.504 |
+| 900 | 1C | +0.808 | 2.417 | 2.511 | 2.308 | 1.814 |
+| 900 | 2C | +0.781 | 2.388 | 2.437 | 2.233 | 1.814 |
+
+The BESTEST suite records these experiments in `heating_sensitivity`.
+The pressure run scales only infiltration mass flow using the mean Denver
+pressure and the [Buildings air density relation](https://github.com/lbl-srg/modelica-buildings/blob/v9.1.0/Buildings/Media/Air.mo)
+(1.2 � 83,460 / 101,325 = 0.988 kg/m�). This approximates the
+[reference infiltration calculation](https://github.com/lbl-srg/modelica-buildings/blob/v9.1.0/Buildings/ThermalZones/Detailed/Validation/BESTEST/Cases6xx/Case600FF.mo)
+with a constant annual density. It does not adjust zone air capacity.
+The floor run mirrors the finish about its insulated back to approximate
+one-sided storage using the internal partition model. Floor heat loss,
+floor area and air volume stay fixed. These are diagnostic assumptions only.
+
+Together they bring 600 1C heating inside the peer range but its cooling
+falls to 5.422 MWh, just below the 5.432 minimum. The other three heating
+totals still exceed the maximum. These experiments therefore do not support
+a universal capacity or infiltration adjustment. The remaining gap needs
+independent checks of envelope losses and transmitted solar gains.
+
+A separate dark check held indoor air at 20 �C, both outdoor boundaries at
+0 �C and all gains at zero after the same warm-up. Steady heating divided
+by 20 K was 90.28 and 90.17 W/K for 1C (600 and 900), and 94.95 and
+94.83 W/K for 2C. Both are below the nominal envelope plus infiltration
+and floor sums of 99.81 and 99.67 W/K. This check gives no evidence of
+double-counted steady losses. It does not validate the reference U-values.
 
 ## DESTEST reference only
 
