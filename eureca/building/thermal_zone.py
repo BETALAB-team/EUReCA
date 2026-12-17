@@ -624,12 +624,15 @@ class ThermalZone(object):
 
         for surface in self._surface_list:
             try:
-                if surface.surface_type == 'IntFloor':
-                    self.Cm += surface._opaque_area * surface.construction.k_est
-                    self.DenAm += surface._opaque_area * surface.construction.k_est ** 2
-                else:
-                    self.Cm += surface._opaque_area * surface.construction.k_int
-                    self.DenAm += surface._opaque_area * surface.construction.k_int ** 2
+                # EnvelopeType already reverses ceiling layers for IntFloor.
+                # A floor using the original ceiling assembly still needs the
+                # opposite face. Accumulate the same face in both area moments.
+                construction = surface.construction
+                opposite = (surface.surface_type == "IntFloor"
+                            and construction.construction_type != "IntFloor")
+                capacity = construction.k_est if opposite else construction.k_int
+                self.Cm += surface._opaque_area * capacity
+                self.DenAm += surface._opaque_area * capacity ** 2
                 self.Atot += surface._area
 
                 if surface.surface_type in ["ExtWall", "GroundFloor", "Roof"]:

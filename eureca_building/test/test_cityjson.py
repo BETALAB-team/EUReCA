@@ -148,3 +148,32 @@ def test_geojson_occupied_space_and_mass(tmp_path, monkeypatch, model, floors, m
             assert area("GroundFloor") == pytest.approx(100 * coeff if i == len(zones) - 1 else 0)
             assert area("ExtWall") == pytest.approx(56 * 3 * count * coeff)
             assert (zone.Cm if model == "1C" else zone.C1IW) > 1e5
+
+
+def test_iso_slab_counts_each_face_once(tmp_path, monkeypatch):
+    from eureca.config import CONFIG
+    from eureca.building.geometry.surface import Surface, SurfaceInternalMass
+    from eureca.building.thermal_zone import ThermalZone
+
+    monkeypatch.setattr(CONFIG, "output_path", str(tmp_path))
+    from eureca.city.envelope_types import load_envelopes
+
+    envelope = load_envelopes(str(INPUTS / "Materials.xlsx"))["1981-1990"]
+    ceiling, floor = envelope.interior_ceiling, envelope.interior_floor
+    assert floor.k_int == pytest.approx(ceiling.k_est)
+    assert floor.k_int != pytest.approx(ceiling.k_int)
+    wall = Surface("wall", ((0., 0., 0.), (4., 0., 0.), (4., 0., 3.), (0., 0., 3.)),
+                   construction=envelope.external_wall, window=envelope.window, wwr=0.)
+    # The same slab may be supplied as a flipped construction or reused
+    # directly from the ceiling. Both representations must agree.
+    for underside in (floor, ceiling):
+        faces = [wall, SurfaceInternalMass("ceiling", 20., "IntCeiling", ceiling),
+                 SurfaceInternalMass("floor", 20., "IntFloor", underside)]
+        zone = ThermalZone("pair", faces, net_floor_area=40., volume=120.)
+        zone._ISO13790_params()
+        k = envelope.external_wall.k_int
+        expected = 12*k + 20*(ceiling.k_int + ceiling.k_est)
+        denominator = 12*k**2 + 20*(ceiling.k_int**2 + ceiling.k_est**2)
+        assert zone.Cm == pytest.approx(expected)
+        assert zone.DenAm == pytest.approx(denominator)
+        assert zone.Am == pytest.approx(expected**2 / denominator)

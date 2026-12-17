@@ -281,3 +281,56 @@ This experiment applies only to the insulated finish in the benchmark.
 An ordinary internal slab can exchange heat at both faces. Applying a one-sided
 response to both sides of that slab could double-count storage. No production
 defaults or 2C calculations changed.
+
+## Transfer to standard district inputs
+
+Run `python benchmarks/ubem_calibration.py --model 1C --out venice-1C.json`
+and repeat with `--model 2C`. Use `--epw` with the cached Denver EPW to
+change only the weather. [Building and district results](ubem.json) compare
+the same driver at ff764f2 and after correcting floor orientation. The
+five-building example uses its existing geometry, materials, windows,
+schedules and systems, a full hourly year, seed 1729 and shading disabled.
+Building 21 retains the input's unusual 3 m height for 12 floors. All five
+buildings used the compiled solver on every pass. All hourly sensible loads
+were finite. Denver triggered a separate invalid division warning in the PV
+battery state calculation. No battery outputs were used or validated.
+
+The district loader reverses ceiling layers when constructing the floor.
+Previously the 1C zone selected the back face again, losing the difference
+between the two faces of an asymmetric slab. A room-oriented IntFloor now
+uses its interior capacity in both the first and second area moments. A
+reused ceiling still uses its opposite face. No new fields are required.
+This is separate from the one-sided insulated finish experiment above.
+
+| Venice district | Before | Corrected |
+|---|---:|---:|
+| 1C capacity, MJ/K | 14,602.29 | 15,111.71 |
+| 1C heat, MWh | 1,321.512 | 1,321.416 |
+| 1C cool, MWh | 83.567 | 83.199 |
+| 2C heat, MWh | 1,393.942 | 1,393.942 |
+| 2C cool, MWh | 79.253 | 79.253 |
+
+Area and volume were unchanged per building. All 10 assemblies in the
+example Materials workbook changed their paired slab capacity, from −5.29%
+to +19.73%. Differences were negligible for all 93 URBEM and 48 Swedish
+TABULA archetypes. The URBEM workbook maps ceiling references to constructions
+typed GroundFloor, so the orientation check does not validate those surface
+coefficients. The source workbooks were left untouched.
+
+The second pass scales volume-based infiltration mass and vapour flows by
+mean EPW pressure divided by 101325 Pa. It preserves mass-based inputs,
+mechanical ventilation, zone air capacity and constant flow eligibility.
+This benchmark-only approximation uses a fixed reference temperature.
+Existing schedules can already include altitude adjustments.
+
+| Weather | Model | Original heat MWh | Pressure experiment MWh |
+|---|---|---:|---:|
+| Venice | 1C | 1321.416 | 1320.562 |
+| Venice | 2C | 1393.942 | 1393.060 |
+| Denver | 1C | 1669.571 | 1507.009 |
+| Denver | 2C | 1734.439 | 1565.185 |
+
+Denver is a climate sensitivity on the Italian district. These results
+measure implementation effects without establishing accuracy against
+metered district demand. Neither pressure scaling nor benchmark window
+and insulated-floor assumptions were applied to production districts.
