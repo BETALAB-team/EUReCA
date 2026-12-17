@@ -156,7 +156,7 @@ class PV_system():
         for Surface,Dict_pv_data in self._pv_efficiencies.items():
             Production_watt = Dict_pv_data['power_stc']*Dict_pv_data['pv_rel_eta']*Dict_pv_data['poa_global']/self.pv_g_stc
             ProductionWh += Production_watt/CONFIG.ts_per_hour
-
+        ProductionWh=ProductionWh[CONFIG.start_time_step:CONFIG.final_time_step]
         return ProductionWh
     
     def Battery(self):
@@ -188,8 +188,10 @@ class PV_system():
 
         '''
         solar_save_window=days_of_solar_save*24*CONFIG.ts_per_hour
+        # print(pv_prod, len(pv_prod))
 
-        pv_prod=pv_prod
+        # pv_prod=pv_prod[CONFIG.start_time_step:CONFIG.final_time_step]
+        # print(pv_prod, CONFIG.start_time_step, CONFIG.final_time_step)
         electricity=electricity
         state_evolution = -pv_prod + electricity
         solar_save_window_evolution=np.array([np.min(np.cumsum(state_evolution[x:x+solar_save_window])) for x in range(len(state_evolution))])

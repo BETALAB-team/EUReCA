@@ -79,7 +79,7 @@ class City():
         shading_calculation : bool, default False
             whether to do or not the mutual shading calculation
         """
-        self.baseline = baseline;
+        self.baseline = baseline
         self.__city_surfaces = []  # List of all the external surfaces of a city
         # Adding information paths
         self.weather_file_path=epw_weather_file
@@ -728,6 +728,18 @@ class City():
             self.cityjson["Lower End Use"] = ''
         if "Upper End Use" not in self.cityjson.columns:
             self.cityjson["Upper End Use"] = ''
+            
+        solar_col = next(
+            (c for c in self.cityjson.columns if c.lower().strip() == "solar technologies"),
+            None
+        )
+        
+        if solar_col is None:
+            self.cityjson["Solar technologies"] = ''
+        else:
+            if solar_col != "Solar technologies":
+                self.cityjson.rename(columns={solar_col: "Solar technologies"}, inplace=True)
+        
         if "Solar technologies" not in self.cityjson.columns:
             self.cityjson["Solar technologies"] = ''
         self.cityjson["Solar technologies"] = self.cityjson["Solar technologies"].fillna('')
@@ -1119,6 +1131,129 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                           output_folder= os.path.join(self.output_folder,"qss"),
                           output_type= "csv")
             counter += 1
+
+    def make_district_summary(self, district_hourly_results, CONFIG, out_path):
+    
+
+        total_area_m2 = 0.0
+        for b in self.buildings_objects.values():
+            for tz in b._thermal_zones_list:
+                total_area_m2 += tz._net_floor_area
+
+        gas_Sm3 = district_hourly_results["Gas consumption [Sm3]"].sum()
+        elec_MWh = district_hourly_results["Electric Load [MW]"].sum() / CONFIG.ts_per_hour
+        oil_L = district_hourly_results["Oil consumption [L]"].sum()
+        wood_kg = district_hourly_results["Wood consumption [kg]"].sum()
+    
+        pe_tot_MWh = district_hourly_results["Total Primary Energy [MW]"].sum() / CONFIG.ts_per_hour
+        pe_nren_MWh = district_hourly_results["Non-Renewable Primary Energy [MW]"].sum() / CONFIG.ts_per_hour
+    
+        pe_ren_MWh = pe_tot_MWh-pe_nren_MWh
+    
+
+        fuels = ["Gas", "Grid", "Coal", "Oil", "Wood", "Solar"]
+    
+        co2_scope1 = sum(
+            district_hourly_results[f"{f} CO2 Emission Scope 1 [ton CO2]"].sum()
+            for f in fuels
+        )
+    
+        co2_scope2 = sum(
+            district_hourly_results[f"{f} CO2 Emission Scope 2 [ton CO2]"].sum()
+            for f in fuels
+        )
+    
+        co2_scope3 = sum(
+            district_hourly_results[f"{f} CO2 Emission Scope 3 [ton CO2]"].sum()
+            for f in fuels
+        )
+    
+        co2_scope23 = co2_scope2 + co2_scope3
+        co2_tot_ton = co2_scope1 + co2_scope23
+
+        pe_values = [pe_tot_MWh, pe_nren_MWh, pe_ren_MWh]
+        pe_div = 1000.0 if max(pe_values) >= 10000 else 1.0
+        pe_unit = "GWh" if pe_div == 1000.0 else "MWh"
+    
+        pe_tot_scaled = pe_tot_MWh / pe_div
+        pe_nren_scaled = pe_nren_MWh / pe_div
+        pe_ren_scaled = pe_ren_MWh / pe_div
+
+        co2_values = [co2_scope1, co2_scope23, co2_tot_ton]
+        co2_div = 1000.0 if max(co2_values) >= 10000 else 1.0
+        co2_unit = "kton CO2" if co2_div == 1000.0 else "ton CO2"
+    
+        co2_s1_scaled = co2_scope1 / co2_div
+        co2_s23_scaled = co2_scope23 / co2_div
+        co2_tot_scaled = co2_tot_ton / co2_div
+    
+
+        if total_area_m2 > 0:
+            pe_tot_spec = (pe_tot_MWh * 1000) / total_area_m2
+            pe_nren_spec = (pe_nren_MWh * 1000) / total_area_m2
+            pe_ren_spec = (pe_ren_MWh * 1000) / total_area_m2
+    
+            co2_s1_spec = (co2_scope1 * 1000) / total_area_m2
+            co2_s23_spec = (co2_scope23 * 1000) / total_area_m2
+            co2_tot_spec = (co2_tot_ton * 1000) / total_area_m2
+        else:
+            pe_tot_spec = pe_nren_spec = pe_ren_spec = 0.0
+            co2_s1_spec = co2_s23_spec = co2_tot_spec = 0.0
+
+        rows = []
+    
+        rows.append(["Gas consumption", gas_Sm3, "Sm3", "", ""])
+        rows.append(["Electric consumption", elec_MWh, "MWh", "", ""])
+        rows.append(["Oil consumption", oil_L, "L", "", ""])
+        rows.append(["Wood consumption", wood_kg, "kg", "", ""])
+    
+        rows.append(["Primary Energy", pe_tot_scaled, pe_unit, pe_tot_spec, "kWh/m2"])
+        rows.append(["Non Renewable Primary Energy", pe_nren_scaled, pe_unit, pe_nren_spec, "kWh/m2"])
+        rows.append(["Renewable Primary Energy", pe_ren_scaled, pe_unit, pe_ren_spec, "kWh/m2"])
+    
+        rows.append(["Direct CO2 Emission Scope 1", co2_s1_scaled, co2_unit, co2_s1_spec, "kg/m2"])
+        rows.append(["Indirect CO2 Emission Scope 2+3", co2_s23_scaled, co2_unit, co2_s23_spec, "kg/m2"])
+        rows.append(["Total CO2 Emission", co2_tot_scaled, co2_unit, co2_tot_spec, "kg/m2"])
+    
+
+        rows.append([])
+        rows.append([
+            "",
+            "Renewable Primary Energy [MWh]",
+            "Non Renewable Primary Energy [MWh]",
+            "CO2 Scope 1 [ton CO2]",
+            "CO2 Scope 2 [ton CO2]",
+            "CO2 Scope 3 [ton CO2]"
+        ])
+        
+        fuels = ["Gas", "Grid", "Coal", "Oil", "Wood", "Solar"]
+        
+        for f in fuels:
+            if f == "Grid": 
+                f="Grid Electricity"
+            pe_ren_f = district_hourly_results[f"{f} Primary Renewable Energy [MW]"].sum() / CONFIG.ts_per_hour
+            pe_nren_f = district_hourly_results[f"{f} Primary Non-Renewable Energy [MW]"].sum() / CONFIG.ts_per_hour
+            if f== "Grid Electricity" : 
+                f = "Grid"
+            co2_s1_f = district_hourly_results[f"{f} CO2 Emission Scope 1 [ton CO2]"].sum()
+            co2_s2_f = district_hourly_results[f"{f} CO2 Emission Scope 2 [ton CO2]"].sum()
+            co2_s3_f = district_hourly_results[f"{f} CO2 Emission Scope 3 [ton CO2]"].sum()
+
+        
+            rows.append([
+                f,
+                pe_ren_f,
+                pe_nren_f,
+                co2_s1_f,
+                co2_s2_f,
+                co2_s3_f,
+            ])
+
+        summary_df = pd.DataFrame(rows)
+        summary_df.to_csv(out_path, sep=";", header=False, index=False, decimal=",")
+
+
+
         
     def simulate(self,
                  print_single_building_results = CONFIG.print_single_building_results,
@@ -1158,17 +1293,58 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
 
         index = pd.date_range(start = CONFIG.start_date,periods = CONFIG.number_of_time_steps, freq = f"{CONFIG.time_step}s")
         district_hourly_results = pd.DataFrame(0., index = index, columns = [
-            "Gas consumption [Nm3]",
-            "Electric consumption [Wh]",
+            "Gas consumption [Sm3]",
+            "Electric Load [MW]",
             "Oil consumption [L]",
             "Wood consumption [kg]",
-            "TZ sensible load [W]",
-            "TZ latent load [W]",
-            "TZ AHU pre heater load [W]",
-            "TZ AHU post heater load [W]",
-            "TZ DHW demand [W]",
-            "Net PV production to grid [Wh]"
+            "TZ sensible load [kW]",
+            "TZ latent load [kW]",
+            "TZ AHU pre heater load [kW]",
+            "TZ AHU post heater load [kW]",
+            "TZ DHW demand [kW]",
+            "Net PV production to grid [MW]",
+            "Total Primary Energy [MW]",
+            "Non-Renewable Primary Energy [MW]",
+            "CO2 Emission [ton CO2]"
         ])
+        district_hourly_results[
+        [
+            "Gas Primary Non-Renewable Energy [MW]",
+            "Oil Primary Non-Renewable Energy [MW]",
+            "Wood Primary Non-Renewable Energy [MW]",
+            "Coal Primary Non-Renewable Energy [MW]",
+            "Solar Primary Non-Renewable Energy [MW]",
+            "Grid Electricity Primary Non-Renewable Energy [MW]",
+        
+            "Gas Primary Renewable Energy [MW]",
+            "Oil Primary Renewable Energy [MW]",
+            "Wood Primary Renewable Energy [MW]",
+            "Coal Primary Renewable Energy [MW]",
+            "Solar Primary Renewable Energy [MW]",
+            "Grid Electricity Primary Renewable Energy [MW]",
+        
+            "Gas CO2 Emission Scope 1 [ton CO2]",
+            "Oil CO2 Emission Scope 1 [ton CO2]",
+            "Wood CO2 Emission Scope 1 [ton CO2]",
+            "Coal CO2 Emission Scope 1 [ton CO2]",
+            "Solar CO2 Emission Scope 1 [ton CO2]",
+            "Grid CO2 Emission Scope 1 [ton CO2]",
+        
+            "Gas CO2 Emission Scope 2 [ton CO2]",
+            "Oil CO2 Emission Scope 2 [ton CO2]",
+            "Wood CO2 Emission Scope 2 [ton CO2]",
+            "Coal CO2 Emission Scope 2 [ton CO2]",
+            "Solar CO2 Emission Scope 2 [ton CO2]",
+            "Grid CO2 Emission Scope 2 [ton CO2]",
+        
+            "Gas CO2 Emission Scope 3 [ton CO2]",
+            "Oil CO2 Emission Scope 3 [ton CO2]",
+            "Wood CO2 Emission Scope 3 [ton CO2]",
+            "Coal CO2 Emission Scope 3 [ton CO2]",
+            "Solar CO2 Emission Scope 3 [ton CO2]",
+            "Grid CO2 Emission Scope 3 [ton CO2]",
+        ]
+        ] = 0.0  
         n_buildings = len(self.buildings_objects)
         counter = 0
         for bd_id, building_info in tqdm(self.buildings_info.items(), desc="Processing Buildings", unit="building"):
@@ -1184,27 +1360,27 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                 info[i] = info["TZ info"].loc[i]["Total"]
             info["TZ info"] = info["TZ info"].to_dict()
             info["Name"] = self.buildings_objects[bd_id].name
-            self.qss_result=self.buildings_objects[bd_id].simulate_quasi_steady_state(weather_object= self.weather_file,
-                          output_folder= os.path.join(self.output_folder,"qss"),
-                          output_type= "csv")
+            #self.qss_result=self.buildings_objects[bd_id].simulate_quasi_steady_state(weather_object= self.weather_file,
+            #              output_folder= os.path.join(self.output_folder,"qss"),
+            #              output_type= "csv")
             if print_single_building_results:
                 results = self.buildings_objects[bd_id].simulate(self.weather_file, output_folder=self.output_folder, output_type=output_type)
             else:
                 results = self.buildings_objects[bd_id].simulate(self.weather_file, output_folder=None)
             results.index = index
 
-            demand = results[["TZ sensible load [W]",
-                              "TZ latent load [W]",
-                              "TZ AHU pre heater load [W]",
-                              "TZ AHU post heater load [W]",
-                              "TZ DHW demand [W]"]]
+            demand = results[["TZ sensible load [kW]",
+                              "TZ latent load [kW]",
+                              "TZ AHU pre heater load [kW]",
+                              "TZ AHU post heater load [kW]",
+                              "TZ DHW demand [kW]"]]
 
-            results["Heating Demand [Wh]"] = demand[demand >= 0].sum(axis = 1) / CONFIG.ts_per_hour
-            results["Cooling Demand [Wh]"] = demand[demand < 0].sum(axis = 1) / CONFIG.ts_per_hour
+            results["Heating Demand [kWh]"] = demand[demand >= 0].sum(axis = 1) / CONFIG.ts_per_hour
+            results["Cooling Demand [kWh]"] = demand[demand < 0].sum(axis = 1) / CONFIG.ts_per_hour
             monthly = results.resample("ME").sum()
 
-            heat_demand = monthly["Heating Demand [Wh]"]
-            cooling_demand = monthly["Cooling Demand [Wh]"]
+            heat_demand = monthly["Heating Demand [kWh]"]
+            cooling_demand = monthly["Cooling Demand [kWh]"]
             gas_consumption = monthly[[col for col in monthly.columns if "gas consumption" in col[0]]].sum(axis=1)
             el_consumption = monthly[[col for col in monthly.columns if "electric consumption" in col[0]]].sum(axis=1)
             oil_consumption = monthly[[col for col in monthly.columns if "oil consumption" in col[0]]].sum(axis=1)
@@ -1217,33 +1393,71 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
             wood_consumption = pd.concat([wood_consumption, pd.Series([wood_consumption.sum()], index = ["Total"])])
             for i in gas_consumption.index:
                 if i == "Total":
-                    info[f"{i} gas consumption [Nm3]"] = gas_consumption.loc[i]
-                    info[f"{i} electric consumption [Wh]"] = el_consumption.loc[i]
+                    info[f"{i} gas consumption [Sm3]"] = gas_consumption.loc[i]
+                    info[f"{i} electric consumption [MWh]"] = el_consumption.loc[i]/1000
                     info[f"{i} oil consumption [L]"] = oil_consumption.loc[i]
                     info[f"{i} wood consumption [kg]"] = wood_consumption.loc[i]
-                    info[f"{i} Heating Demand [Wh]"] = heat_demand.loc[i]
-                    info[f"{i} Cooling Demand [Wh]"] = cooling_demand.loc[i]
+                    info[f"{i} Heating Demand [MWh]"] = heat_demand.loc[i]/1000
+                    info[f"{i} Cooling Demand [MWh]"] = cooling_demand.loc[i]/1000
                 else:
-                    info[f"{i.month_name()} gas consumption [Nm3]"] = gas_consumption.loc[i]
-                    info[f"{i.month_name()} electric consumption [Wh]"] = el_consumption.loc[i]
+                    info[f"{i.month_name()} gas consumption [Sm3]"] = gas_consumption.loc[i]
+                    info[f"{i.month_name()} electric consumption [MWh]"] = el_consumption.loc[i]/1000
                     info[f"{i.month_name()} oil consumption [L]"] = oil_consumption.loc[i]
                     info[f"{i.month_name()} wood consumption [kg]"] = wood_consumption.loc[i]
-                    info[f"{i.month_name()} Heating Demand [Wh]"] = heat_demand.loc[i]
-                    info[f"{i.month_name()} Cooling Demand [Wh]"] = cooling_demand.loc[i]
+                    info[f"{i.month_name()} Heating Demand [MWh]"] = heat_demand.loc[i]/1000
+                    info[f"{i.month_name()} Cooling Demand [MWh]"] = cooling_demand.loc[i]/1000
             final_results[bd_id] = info
-            district_hourly_results["Gas consumption [Nm3]"] += results["Heating system gas consumption [Nm3]"].iloc[:,0]
+            district_hourly_results["Gas consumption [Sm3]"] += results["Heating system gas consumption [Sm3]"].iloc[:,0]
             district_hourly_results["Oil consumption [L]"] += results["Heating system oil consumption [L]"].iloc[:,0]
             district_hourly_results["Wood consumption [kg]"] += results["Heating system wood consumption [kg]"].iloc[:,0]
-            district_hourly_results["Electric consumption [Wh]"] += results["Heating system electric consumption [Wh]"].iloc[:,0] \
-                                                                    + results["Cooling system electric consumption [Wh]"].iloc[:,0] \
-                                                                    + results["Appliances electric consumption [Wh]"].iloc[:,0] \
-                                                                    + results['AHU electric consumption [Wh]'].iloc[:,0]
-            district_hourly_results["TZ sensible load [W]"] += results["TZ sensible load [W]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["TZ latent load [W]"] += results["TZ latent load [W]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["TZ AHU pre heater load [W]"] += results["TZ AHU pre heater load [W]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["TZ AHU post heater load [W]"] += results["TZ AHU post heater load [W]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["TZ DHW demand [W]"] += results["TZ DHW demand [W]"].iloc[:,0:1].sum(axis = 1)
-            district_hourly_results["Net PV production to grid [Wh]"] += results["Given to Grid [Wh]"].iloc[:,0]
+            district_hourly_results["Electric Load [MW]"] += (results["Heating system electric consumption [kWh]"].iloc[:,0] \
+                                                                    + results["Cooling system electric consumption [kWh]"].iloc[:,0] \
+                                                                    + results["Appliances electric consumption [kWh]"].iloc[:,0] \
+                                                                    + results['AHU electric consumption [kWh]'].iloc[:,0])/1000* CONFIG.ts_per_hour
+            district_hourly_results["TZ sensible load [kW]"] += results["TZ sensible load [kW]"].iloc[:,0:1].sum(axis = 1)
+            district_hourly_results["TZ latent load [kW]"] += results["TZ latent load [kW]"].iloc[:,0:1].sum(axis = 1)
+            district_hourly_results["TZ AHU pre heater load [kW]"] += results["TZ AHU pre heater load [kW]"].iloc[:,0:1].sum(axis = 1)
+            district_hourly_results["TZ AHU post heater load [kW]"] += results["TZ AHU post heater load [kW]"].iloc[:,0:1].sum(axis = 1)
+            district_hourly_results["TZ DHW demand [kW]"] += results["TZ DHW demand [kW]"].iloc[:,0:1].sum(axis = 1)
+            district_hourly_results["Net PV production to grid [MW]"] +=  CONFIG.ts_per_hour*results["Given to Grid [kWh]"].iloc[:,0]/1000
+            district_hourly_results["Total Primary Energy [MW]"] +=  CONFIG.ts_per_hour* results["Primary Energy [kWh]"].iloc[:,0]/1000
+            district_hourly_results["Non-Renewable Primary Energy [MW]"] +=  CONFIG.ts_per_hour* results["Primary Non-Renewable Energy [kWh]"].iloc[:,0]/1000
+            district_hourly_results["CO2 Emission [ton CO2]"] +=   results["CO2 Emission [kg CO2]"].iloc[:,0]/1000/ CONFIG.ts_per_hour
+            
+      
+            district_hourly_results["Gas Primary Non-Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Gas Primary Non-Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Oil Primary Non-Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Oil Primary Non-Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Wood Primary Non-Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Wood Primary Non-Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Coal Primary Non-Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Coal Primary Non-Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Solar Primary Non-Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Solar Primary Non-Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Grid Electricity Primary Non-Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Grid Electricity Primary Non-Renewable Energy [kWh]"].iloc[:,0]/ 1000 
+            
+            district_hourly_results["Gas Primary Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Gas Primary Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Oil Primary Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Oil Primary Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Wood Primary Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Wood Primary Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Coal Primary Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Coal Primary Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Solar Primary Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Solar Primary Renewable Energy [kWh]"].iloc[:,0] / 1000
+            district_hourly_results["Grid Electricity Primary Renewable Energy [MW]"] += CONFIG.ts_per_hour * results["Grid Electricity Primary Renewable Energy [kWh]"]/ 1000
+            district_hourly_results["Gas CO2 Emission Scope 1 [ton CO2]"] += results["Gas CO2 Emission Scope 1 [kg CO2]"].iloc[:,0]
+            district_hourly_results["Oil CO2 Emission Scope 1 [ton CO2]"] += results["Oil CO2 Emission Scope 1 [kg CO2]"].iloc[:,0] 
+            district_hourly_results["Wood CO2 Emission Scope 1 [ton CO2]"] += results["Wood CO2 Emission Scope 1 [kg CO2]"].iloc[:,0]
+            district_hourly_results["Coal CO2 Emission Scope 1 [ton CO2]"] += results["Coal CO2 Emission Scope 1 [kg CO2]"].iloc[:,0]
+            district_hourly_results["Solar CO2 Emission Scope 1 [ton CO2]"] += results["Solar CO2 Emission Scope 1 [kg CO2]"].iloc[:,0]
+            district_hourly_results["Grid CO2 Emission Scope 1 [ton CO2]"] += results['Grid  CO2 Emission Scope 1 [kg CO2]'] / 1000
+            
+            district_hourly_results["Gas CO2 Emission Scope 2 [ton CO2]"] += results["Gas CO2 Emission Scope 2 [kg CO2]"].iloc[:,0]
+            district_hourly_results["Oil CO2 Emission Scope 2 [ton CO2]"] += results["Oil CO2 Emission Scope 2 [kg CO2]"].iloc[:,0] 
+            district_hourly_results["Wood CO2 Emission Scope 2 [ton CO2]"] += results["Wood CO2 Emission Scope 2 [kg CO2]"].iloc[:,0]
+            district_hourly_results["Coal CO2 Emission Scope 2 [ton CO2]"] += results["Coal CO2 Emission Scope 2 [kg CO2]"].iloc[:,0] 
+            district_hourly_results["Solar CO2 Emission Scope 2 [ton CO2]"] += results["Solar CO2 Emission Scope 2 [kg CO2]"].iloc[:,0]
+            district_hourly_results["Grid CO2 Emission Scope 2 [ton CO2]"] += results['Grid  CO2 Emission Scope 2 [kg CO2]']/ 1000 
+            
+            district_hourly_results["Gas CO2 Emission Scope 3 [ton CO2]"] += results["Gas CO2 Emission Scope 3 [kg CO2]"].iloc[:,0]
+            district_hourly_results["Oil CO2 Emission Scope 3 [ton CO2]"] += results["Oil CO2 Emission Scope 3 [kg CO2]"].iloc[:,0] 
+            district_hourly_results["Wood CO2 Emission Scope 3 [ton CO2]"] += results["Wood CO2 Emission Scope 3 [kg CO2]"].iloc[:,0] 
+            district_hourly_results["Coal CO2 Emission Scope 3 [ton CO2]"] += results["Coal CO2 Emission Scope 3 [kg CO2]"].iloc[:,0] 
+            district_hourly_results["Solar CO2 Emission Scope 3 [ton CO2]"] += results["Solar CO2 Emission Scope 3 [kg CO2]"].iloc[:,0] 
+            district_hourly_results["Grid CO2 Emission Scope 3 [ton CO2]"] += results['Grid  CO2 Emission Scope 3 [kg CO2]']/ 1000
 
 
 
@@ -1264,7 +1478,10 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         new_geojson.to_file(os.path.join(self.output_folder,"Buildings_summary.geojson"), driver = "GeoJSON")
         new_geojson.drop("geometry",axis = 1).to_csv(os.path.join(self.output_folder, "Buildings_summary.csv"), sep =";")
 
-        print(f"Standard simulation : {(time.time() - start)/60:0.2f} min")
+
+        district_hourly_results.to_csv(os.path.join(self.output_folder,"District_hourly_summary2.csv"), sep =";")
+
+
 
         # def bd_parallel_solve(x):
         #     # Local function to be used in ThreadPoolExecutor
@@ -1274,6 +1491,9 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
             # bd_parallel_list = [[t, bd, self.weather_file] for bd in self.buildings_objects.values()]
             # with concurrent.futures.ThreadPoolExecutor() as executor:
             #     bd_executor = executor.map(bd_parallel_solve, bd_parallel_list)
+
+
+        self.make_district_summary(district_hourly_results,CONFIG,os.path.join(self.output_folder,"District_summary.csv") )
 
     @staticmethod
     def calc_TSI(rejected_ST, rejected_Other, demand_Other, demand_DH, demand_SH, demand_DHW):

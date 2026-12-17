@@ -259,7 +259,7 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
                  weather_object: WeatherFile,
                  t_start: int = CONFIG.start_time_step,
                  t_stop: int = CONFIG.final_time_step,
-                 preprocessing_ts: int = 100 * CONFIG.ts_per_hour,
+                 preprocessing_ts: int = 50*(CONFIG.final_time_step-CONFIG.start_time_step)//365,
                  output_folder: str = None,
                  output_type: str = "csv",
                  ):
@@ -295,38 +295,38 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
             'TZ To [°C]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
             'TZ Tmr [°C]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
             'TZ RH [-]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
-            'TZ sensible load [W]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
-            'TZ latent load [W]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
-            'TZ AHU pre heater load [W]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
-            'TZ AHU post heater load [W]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
-            'TZ AHU electric load [W]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
+            'TZ sensible load [kW]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
+            'TZ latent load [kW]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
+            'TZ AHU pre heater load [kW]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
+            'TZ AHU post heater load [kW]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
+            'TZ AHU electric load [kW]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
             'TZ DHW volume flow rate [L/s]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
-            'TZ DHW demand [W]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
+            'TZ DHW demand [kW]' : np.zeros([CONFIG.number_of_time_steps, len(self._thermal_zones_list)]),
 
             'DHW tank charging mode [-]' : np.zeros([CONFIG.number_of_time_steps, 1]),
-            'DHW tank charge [Wh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'DHW tank charge [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
             'DHW tank charge [-]' : np.zeros([CONFIG.number_of_time_steps, 1]),
-            'DHW tank charging rate [W]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'DHW tank charging rate [kW]' : np.zeros([CONFIG.number_of_time_steps, 1]),
 
             # 'Storage Tank Charge [%]' : np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Solar Thermal Production [Wh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Non-Renewable DHW [Wh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Heating system gas consumption [Nm3]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Solar Thermal Production [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Non-Renewable DHW [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Heating system gas consumption [Sm3]' : np.zeros([CONFIG.number_of_time_steps, 1]),
             'Heating system oil consumption [L]' : np.zeros([CONFIG.number_of_time_steps, 1]),
             'Heating system gasoline consumption [L]' : np.zeros([CONFIG.number_of_time_steps, 1]),
             'Heating system coal consumption [kg]' : np.zeros([CONFIG.number_of_time_steps, 1]),
             'Heating system wood consumption [kg]' : np.zeros([CONFIG.number_of_time_steps, 1]),
             'Heating system pellet consumption [kg]' : np.zeros([CONFIG.number_of_time_steps, 1]),
             'Heating system LPG consumption [kg]' : np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Heating system DH consumption [Wh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Heating system electric consumption [Wh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Cooling system electric consumption [Wh]': np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Heating system DH consumption [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Heating system electric consumption [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Cooling system electric consumption [kWh]': np.zeros([CONFIG.number_of_time_steps, 1]),
             # 'PV Production [W]': np.zeros([CONFIG.number_of_time_steps, 1]),
-            'AHU electric consumption [Wh]': np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Appliances electric consumption [Wh]': np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Electric consumption [Wh]':np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Primary Energy [Wh]': np.zeros([CONFIG.number_of_time_steps, 1]),
-            'Primary Non-Renewable Energy [Wh]': np.zeros([CONFIG.number_of_time_steps, 1]),
+            'AHU electric consumption [kWh]': np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Appliances electric consumption [kWh]': np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Electric consumption [kWh]':np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Primary Energy [kWh]': np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Primary Non-Renewable Energy [kWh]': np.zeros([CONFIG.number_of_time_steps, 1]),
             'CO2 Emission [kg CO2]':np.zeros([CONFIG.number_of_time_steps, 1])
         }
         
@@ -337,12 +337,13 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
 
         
         electric_consumption = np.array([tz.electric_load for tz in self._thermal_zones_list]).sum(axis=0) / CONFIG.ts_per_hour
-        results['Appliances electric consumption [Wh]'][:, 0] = electric_consumption[CONFIG.start_time_step:CONFIG.final_time_step]
+        results['Appliances electric consumption [kWh]'][:, 0] = electric_consumption[CONFIG.start_time_step:CONFIG.final_time_step]/1000
 
         results['TZ DHW volume flow rate [L/s]'] = 1000 * np.array([tz.domestic_hot_water_volume_flow_rate for tz in self._thermal_zones_list]).T[CONFIG.start_time_step:CONFIG.final_time_step]
-        results['TZ DHW demand [W]'] = np.array([tz.domestic_hot_water_demand for tz in self._thermal_zones_list]).T[CONFIG.start_time_step:CONFIG.final_time_step]
+        results['TZ DHW demand [kW]'] = np.array([tz.domestic_hot_water_demand for tz in self._thermal_zones_list]).T[CONFIG.start_time_step:CONFIG.final_time_step]/1000
 
         for t in range(t_start - preprocessing_ts, t_stop):
+            # print(range(t_start - preprocessing_ts, t_stop))
             self.solve_timestep(t, weather_object)
 
                  
@@ -351,35 +352,35 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
             results['TZ Tmr [°C]'][t - t_start,:] = [tz.zone_mean_radiant_temperature for tz in self._thermal_zones_list]
             results['TZ RH [-]'][t - t_start,:] = [tz.zone_air_rel_humidity for tz in self._thermal_zones_list]
 
-            results['TZ sensible load [W]'][t - t_start, :] = [tz.sensible_zone_load for tz in self._thermal_zones_list]
-            results['TZ latent load [W]'][t - t_start, :] = [tz.latent_zone_load for tz in self._thermal_zones_list]
+            results['TZ sensible load [kW]'][t - t_start, :] = [tz.sensible_zone_load/1000 for tz in self._thermal_zones_list]
+            results['TZ latent load [kW]'][t - t_start, :] = [tz.latent_zone_load/1000 for tz in self._thermal_zones_list]
 
-            results['TZ AHU pre heater load [W]'][t - t_start, :] = [tz.air_handling_unit.preh_deu_Dem for tz in self._thermal_zones_list]
-            results['TZ AHU post heater load [W]'][t - t_start, :] = [tz.air_handling_unit.posth_Dem for tz in self._thermal_zones_list]
-            results['TZ AHU electric load [W]'][t - t_start, :] = [tz.AHU_electric_consumption for tz in
+            results['TZ AHU pre heater load [kW]'][t - t_start, :] = [tz.air_handling_unit.preh_deu_Dem/1000 for tz in self._thermal_zones_list]
+            results['TZ AHU post heater load [kW]'][t - t_start, :] = [tz.air_handling_unit.posth_Dem/1000 for tz in self._thermal_zones_list]
+            results['TZ AHU electric load [kW]'][t - t_start, :] = [tz.AHU_electric_consumption/1000 for tz in
                                                                       self._thermal_zones_list]
 
             results['DHW tank charging mode [-]'][t - t_start, 0] = self.heating_system.charging_mode
             results['DHW tank charge [-]'][t - t_start, 0] = self.heating_system.dhw_tank_current_charge_perc
-            results['DHW tank charge [Wh]'][t - t_start, 0] = self.heating_system.dhw_tank_current_charge
-            results['Non-Renewable DHW [Wh]'][t - t_start,0] = self.heating_system.dhw_capacity_to_tank
+            results['DHW tank charge [kWh]'][t - t_start, 0] = self.heating_system.dhw_tank_current_charge/1000
+            results['Non-Renewable DHW [kWh]'][t - t_start,0] = self.heating_system.dhw_capacity_to_tank/1000
             try:
-                results['Solar Thermal Production [Wh]'][t - t_start,0] = self.heating_system.solar_gain_out
+                results['Solar Thermal Production [kWh]'][t - t_start,0] = self.heating_system.solar_gain_out/1000
             except AttributeError:
-                results['Solar Thermal Production [Wh]'][t - t_start, 0] = 0
+                results['Solar Thermal Production [kWh]'][t - t_start, 0] = 0
 
 
-            results['Heating system gas consumption [Nm3]'][t - t_start,0] = self.heating_system.gas_consumption
+            results['Heating system gas consumption [Sm3]'][t - t_start,0] = self.heating_system.gas_consumption/1.055
             results['Heating system oil consumption [L]'][t - t_start,0] = self.heating_system.oil_consumption
             results['Heating system gasoline consumption [L]'][t - t_start,0] = self.heating_system.gasoline_consumption
             results['Heating system LPG consumption [kg]'][t - t_start,0] = self.heating_system.lpg_consumption
             results['Heating system coal consumption [kg]'][t - t_start,0] = self.heating_system.coal_consumption
             results['Heating system wood consumption [kg]'][t - t_start,0] = self.heating_system.wood_consumption
             results['Heating system pellet consumption [kg]'][t - t_start,0] = self.heating_system.pellet_consumption
-            results['Heating system DH consumption [Wh]'][t - t_start,0] = self.heating_system.DH_consumption
-            results['Heating system electric consumption [Wh]'][t - t_start,0] = self.heating_system.electric_consumption
-            results['Cooling system electric consumption [Wh]'][t - t_start,0] = self.cooling_system.electric_consumption
-            results['AHU electric consumption [Wh]'][t - t_start,0] = results['TZ AHU electric load [W]'][t - t_start, :].sum() / CONFIG.ts_per_hour
+            results['Heating system DH consumption [kWh]'][t - t_start,0] = self.heating_system.DH_consumption/1000
+            results['Heating system electric consumption [kWh]'][t - t_start,0] = self.heating_system.electric_consumption/1000
+            results['Cooling system electric consumption [kWh]'][t - t_start,0] = self.cooling_system.electric_consumption/1000
+            results['AHU electric consumption [kWh]'][t - t_start,0] = results['TZ AHU electric load [kW]'][t - t_start, :].sum() / CONFIG.ts_per_hour
 
         # results[ 'Solar Thermal PRoduction [Wh]'] = np.array(self.heating_system.solar_gain)
         # print((np.max(results['Solar Thermal Production [Wh]'])))
@@ -399,63 +400,162 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
         for bd_result_label in bd_labels:
             total[bd_result_label] = results[bd_result_label]
         total.index=Time_index    
-        total['Electric consumption [Wh]'] += total["Heating system electric consumption [Wh]"]\
-                + total["Cooling system electric consumption [Wh]"] \
-                + total["Appliances electric consumption [Wh]"] \
-                + total['AHU electric consumption [Wh]']
+        total['Electric consumption [kWh]'] += total["Heating system electric consumption [kWh]"]\
+                + total["Cooling system electric consumption [kWh]"] \
+                + total["Appliances electric consumption [kWh]"] \
+                + total['AHU electric consumption [kWh]']
 
         # Associate PV to the building
         if hasattr(self, 'pv_system'):
             pv_production=self.pv_system.pv_production()
-            [BatteryState , tobattery, frombattery, togrid, fromgrid, directsolar]=self.pv_system.Battery_charge(electricity=total['Electric consumption [Wh]'].iloc[:, 0].values,pv_prod=pv_production)
+            [BatteryState , tobattery, frombattery, togrid, fromgrid, directsolar]=self.pv_system.Battery_charge(electricity=1000*total['Electric consumption [kWh]'].iloc[:, 0].values,pv_prod=pv_production)
+            for x in [BatteryState , tobattery, frombattery, togrid, fromgrid, directsolar]:
+                x = x * 1000
         else:
             pv_production = 0.
-            [BatteryState, tobattery, frombattery, togrid, fromgrid, directsolar] = [np.zeros(results["Heating system gas consumption [Nm3]"][:, 0].shape) for _ in range(6)]
-            fromgrid = total[("Electric consumption [Wh]", f"Bd {self.name}")].values
+            [BatteryState, tobattery, frombattery, togrid, fromgrid, directsolar] = [np.zeros(results["Heating system gas consumption [Sm3]"][:, 0].shape) for _ in range(6)]
+            fromgrid = 1000* total[("Electric consumption [kWh]", f"Bd {self.name}")].values
             togrid = 0.
-
-        total["PV production [Wh]",f"Bd {self.name}"]=pv_production
-        total["Battery State [%]",f"Bd {self.name}"]=BatteryState
-        total["Given to Batteries [Wh]",f"Bd {self.name}"]=tobattery
         
-        total["Taken from the Batteries [Wh]",f"Bd {self.name}"]=frombattery
-        total["Given to Grid [Wh]",f"Bd {self.name}"]=togrid
-        total["Taken from the Gird [Wh]",f"Bd {self.name}"]=fromgrid
-        total["directly from the PV [Wh]",f"Bd {self.name}"]=directsolar
+        total["PV production [kWh]",f"Bd {self.name}"]=pv_production/1000
+        total["Battery State [%]",f"Bd {self.name}"]=BatteryState
+        total["Given to Batteries [kWh]",f"Bd {self.name}"]=tobattery/1000
+        
+        total["Taken from the Batteries [kWh]",f"Bd {self.name}"]=frombattery/1000
+        total["Given to Grid [kWh]",f"Bd {self.name}"]=togrid/1000
+        total["Taken from the Gird [kWh]",f"Bd {self.name}"]=fromgrid/1000
+        total["directly from the PV [kWh]",f"Bd {self.name}"]=directsolar/1000
         total["PV System self consumption",f"Bd {self.name}"]=(frombattery+directsolar)/(fromgrid+frombattery+directsolar)
-        # in case of static renewable energy factor:
-        total["Primary Non-Renewable Energy [Wh]",f"Bd {self.name}"]=1.95 * fromgrid\
-                                                        +1.05 * 11200 * results ["Heating system gas consumption [Nm3]"][:, 0] \
-                                                        +1.07 * 9333 * results ["Heating system oil consumption [L]"][:, 0] \
-                                                        +1.10 * 8140 * results ["Heating system coal consumption [kg]"][:, 0] \
-                                                        +0.20 * 4860 * results ["Heating system wood consumption [kg]"][:, 0]\
-                                                        +0.00 * directsolar
-                                                        
-                                                        
-        total["Primary Energy [Wh]",f"Bd {self.name}"]= 2.42 * fromgrid \
-                                                        +1.05 * 11200 *  results ["Heating system gas consumption [Nm3]"][:, 0] \
-                                                        +1.07 * 9333 * results ["Heating system oil consumption [L]"][:, 0] \
-                                                        +1.10 * 8140 * results ["Heating system coal consumption [kg]"][:, 0] \
-                                                        +1.00 * 4860 * results ["Heating system wood consumption [kg]"][:, 0] \
-                                                        +1.00 * directsolar
+
         try:
-            total["Primary Energy [Wh]",f"Bd {self.name}"] = total["Primary Energy [Wh]",f"Bd {self.name}"]+results['Solar Thermal Production [Wh]'][:, 0]
+            total["Primary Energy [kWh]",f"Bd {self.name}"] = total["Primary Energy [kWh]",f"Bd {self.name}"]+results['Solar Thermal Production [kWh]'][:, 0]
         except AttributeError:
-            total["Primary Energy [Wh]",f"Bd {self.name}"] = total["Primary Energy [Wh]",f"Bd {self.name}"]
+            total["Primary Energy [kWh]",f"Bd {self.name}"] = total["Primary Energy [kWh]",f"Bd {self.name}"]
+            
+        
                                                         
         # Fattori di Emissione from ISPRA 2024 https://emissioni.sina.isprambiente.it/news/
-        total["CO2 Emission [kg CO2]",f"Bd {self.name}"]= 1.95 * 61.2 / 277778 * fromgrid \
-                                                        +1.05 * 11200 * 58.9 / 277778 * results ["Heating system gas consumption [Nm3]"][:, 0] \
-                                                        +1.07 * 9333 * 74.1 / 277778 * results ["Heating system oil consumption [L]"][:, 0] \
-                                                        +1.10 * 8140 * 93.2 / 277778 * results ["Heating system coal consumption [kg]"][:, 0] \
-                                                        +1.00 * 4860 * 88.9 / 277778 * results ["Heating system wood consumption [kg]"][:, 0] \
-                                                        +0.00 * directsolar
-        self.primary_energy=sum(total["Primary Energy [Wh]",f"Bd {self.name}"])/1000
-        self.primary_energy_nren=sum(total["Primary Non-Renewable Energy [Wh]",f"Bd {self.name}"] )/1000
-        self.co2_emission=sum(total["CO2 Emission [kg CO2]",f"Bd {self.name}"])/1000                                                 
-        self.intervention_cost = 0.0
+        total["CO2 Emission [kg CO2]",f"Bd {self.name}"]= (1.95 * 612 / 277778000 * fromgrid \
+                                                        +1.05 * 1.055* 11.200 * 58.9 / 277778 * results ["Heating system gas consumption [Sm3]"][:, 0]  \
+                                                        +1.07 * 9.333 * 74.1 / 277778 * results ["Heating system oil consumption [L]"][:, 0] \
+                                                        +1.10 * 8.140 * 932 / 277778 * results ["Heating system coal consumption [kg]"][:, 0] \
+                                                        +1.00 * 4.860 * 88.9 / 277778 * results ["Heating system wood consumption [kg]"][:, 0] \
+                                                        +0.00 * directsolar)*1000*60
+                                                        
+         
         #total = pd.concat([total, pv_production], axis=1)
         #pv_production=tz.pv_production.interpolate(method="time")
+        # if output_folder != None:
+        #     if not os.path.isdir(output_folder):
+        #         os.mkdir(output_folder)
+        #     if output_type == 'csv':
+        #         total.to_csv(os.path.join(output_folder, f"Results {self.name}.csv"), float_format='%.2f', index = False, sep =";")
+        #     elif output_type == 'parquet':
+        #         total.to_parquet(os.path.join(output_folder, f"Results {self.name}.parquet.snappy"), engine="pyarrow", compression = "snappy")
+        #     else:
+        #         raise KeyError(f"Building simulation: output file type can be either 'csv' or 'parquet'. Current output type: {output_type}")
+                
+        results.update({
+            'Gas Primary Non-Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Oil Primary Non-Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Wood Primary Non-Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Coal Primary Non-Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Solar Primary Non-Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Grid Electricity Primary Non-Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+        
+            'Gas Primary Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Oil Primary Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Wood Primary Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Coal Primary Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Solar Primary Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Grid Electricity Primary Renewable Energy [kWh]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+        
+            'Gas CO2 Emission Scope 1 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Oil CO2 Emission Scope 1 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Wood CO2 Emission Scope 1 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Coal CO2 Emission Scope 1 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Solar CO2 Emission Scope 1 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Grid CO2 Emission Scope 1 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+        
+            'Gas CO2 Emission Scope 2 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Oil CO2 Emission Scope 2 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Wood CO2 Emission Scope 2 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Coal CO2 Emission Scope 2 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Solar CO2 Emission Scope 2 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Grid CO2 Emission Scope 2 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+        
+            'Gas CO2 Emission Scope 3 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Oil CO2 Emission Scope 3 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Wood CO2 Emission Scope 3 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Coal CO2 Emission Scope 3 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Solar CO2 Emission Scope 3 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+            'Grid CO2 Emission Scope 3 [kg CO2]' : np.zeros([CONFIG.number_of_time_steps, 1]),
+        })
+                
+        # SCOPE 1 direct burns from ISPRA 
+        # SCOPE 2 Elec from ISPRA 
+        # SCOPE 2 direct burns form 
+        # SCOPE 3 from IPCC :  GAS // Gas transport for heating and processes Residential and Industrial Sector
+        # OIL: oil Refinement and transport for household usage 
+        # COAL: Hard Coal Stove burn 
+        # From Slovenian https://doi.org/10.1016/j.scitotenv.2019.06.420 // Life cycle assessment of wood split logs. 
+        # From IEA report, upstream electricty grid 
+        # From IEA Report on PV life cycle
+                
+        total["Gas Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]=1.05 * 11.200 *1.055* results ["Heating system gas consumption [Sm3]"][:, 0]
+        total["Oil Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]=1.07 * 9.333 * results ["Heating system oil consumption [L]"][:, 0] 
+        total["Wood Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]=0.20 * 4.860 * results ["Heating system wood consumption [kg]"][:, 0]
+        total["Coal Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]=1.10 * 8.140 * results ["Heating system coal consumption [kg]"][:, 0]
+        total["Solar Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]=0
+        total["Grid Electricity Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]=1.95 * total["Taken from the Gird [kWh]",f"Bd {self.name}"]
+        total["Gas Primary Renewable Energy [kWh]",f"Bd {self.name}"]=0
+        total["Oil Primary Renewable Energy [kWh]",f"Bd {self.name}"]=0
+        total["Wood Primary Renewable Energy [kWh]",f"Bd {self.name}"]=0
+        total["Coal Primary Renewable Energy [kWh]",f"Bd {self.name}"]=0
+        total["Solar Primary Renewable Energy [kWh]",f"Bd {self.name}"]= +1.00 * directsolar/100
+        total["Grid Electricity Primary Renewable Energy [kWh]"]=0.47 * total["Taken from the Gird [kWh]",f"Bd {self.name}"]
+        total["Gas CO2 Emission Scope 1 [kg CO2]",f"Bd {self.name}"]=1.05 * 1.055* 11.200 * 58.9 / 27777 * results ["Heating system gas consumption [Sm3]"][:, 0] /1000*60
+        total["Oil CO2 Emission Scope 1 [kg CO2]",f"Bd {self.name}"]=1.07 * 9.333 * 741 / 27777 * results ["Heating system oil consumption [L]"][:, 0]/1000*60
+        total["Wood CO2 Emission Scope 1 [kg CO2]",f"Bd {self.name}"]=1.00 * 4.860 * 889 / 27777 * results ["Heating system wood consumption [kg]"][:, 0]/1000*60
+        total["Coal CO2 Emission Scope 1 [kg CO2]",f"Bd {self.name}"]=1.10 * 8.140 * 932 / 27777 * results ["Heating system coal consumption [kg]"][:, 0]/1000*60
+        total["Solar CO2 Emission Scope 1 [kg CO2]",f"Bd {self.name}"]= 0
+        total["Grid  CO2 Emission Scope 1 [kg CO2]"]= 0 * fromgrid/1000*60
+        total["Gas CO2 Emission Scope 2 [kg CO2]",f"Bd {self.name}"]=0
+        total["Oil CO2 Emission Scope 2 [kg CO2]",f"Bd {self.name}"]=0
+        total["Wood CO2 Emission Scope 2 [kg CO2]",f"Bd {self.name}"]=0
+        total["Coal CO2 Emission Scope 2 [kg CO2]",f"Bd {self.name}"]=0
+        total["Solar CO2 Emission Scope 2 [kg CO2]",f"Bd {self.name}"]=0.00 * directsolar/1000*60
+        total["Grid  CO2 Emission Scope 2 [kg CO2]"]=0.4164 * total["Taken from the Gird [kWh]",f"Bd {self.name}"]
+        total["Gas CO2 Emission Scope 3 [kg CO2]",f"Bd {self.name}"]=1.05 * 1.055* 11.200 * 12.3 / 27777 * results ["Heating system gas consumption [Sm3]"][:, 0] /1000*60
+        total["Oil CO2 Emission Scope 3 [kg CO2]",f"Bd {self.name}"]=1.07 * 9.333 * 12 / 27777 * results ["Heating system oil consumption [L]"][:, 0]/1000*60
+        total["Wood CO2 Emission Scope 3 [kg CO2]",f"Bd {self.name}"]=1.00 * 4.860 * 32 / 27777 * results ["Heating system wood consumption [kg]"][:, 0]/1000*60
+        total["Coal CO2 Emission Scope 3 [kg CO2]",f"Bd {self.name}"]=1.10 * 8.140 * 93.2 / 27777 * results ["Heating system coal consumption [kg]"][:, 0]/1000*60
+        total["Solar CO2 Emission Scope 3 [kg CO2]",f"Bd {self.name}"]=0.020 *0.00001* directsolar/1000*60
+        total["Grid  CO2 Emission Scope 3 [kg CO2]"]=0.2*0.4164 * total["Taken from the Gird [kWh]",f"Bd {self.name}"]
+        # in case of static renewable energy factor:
+        total["Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]=total["Gas Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]\
+            +        total["Oil Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]\
+            +        total["Wood Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]\
+             +       total["Coal Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]\
+              +      total["Solar Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]\
+                +    total["Grid Electricity Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]
+                                                        
+                                                        
+        total["Primary Energy [kWh]",f"Bd {self.name}"]= total["Primary Non-Renewable Energy [kWh]",f"Bd {self.name}"]\
+            +total["Gas Primary Renewable Energy [kWh]",f"Bd {self.name}"]\
+                +        total["Oil Primary Renewable Energy [kWh]",f"Bd {self.name}"]\
+                +        total["Wood Primary Renewable Energy [kWh]",f"Bd {self.name}"]\
+                 +       total["Coal Primary Renewable Energy [kWh]",f"Bd {self.name}"]\
+                  +      total["Solar Primary Renewable Energy [kWh]",f"Bd {self.name}"]\
+                     +   total["Grid Electricity Primary Renewable Energy [kWh]"]
+        
+        # Scenario reports use the same interval totals as the building export.
+        building = f"Bd {self.name}"
+        self.primary_energy = sum(total["Primary Energy [kWh]", building])
+        self.primary_energy_nren = sum(total["Primary Non-Renewable Energy [kWh]", building])
+        self.co2_emission = sum(total["CO2 Emission [kg CO2]", building]) / 1000  # tonnes
+        self.intervention_cost = 0.0
+
         if output_folder != None:
             if not os.path.isdir(output_folder):
                 os.mkdir(output_folder)
@@ -531,14 +631,14 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
         results['TZ cooling demand [Wh]'] = cool_demand
         results['TZ DHW demand [Wh]'] = DHW_Demand
 
-        results['Heating system gas consumption [Nm3]'] = self.heating_system.gas_consumption
+        results['Heating system gas consumption [Sm3]'] = self.heating_system.gas_consumption
         results['Heating system oil consumption [L]'] = self.heating_system.oil_consumption
         results['Heating system coal consumption [kg]'] = self.heating_system.coal_consumption
         results['Heating system wood consumption [kg]'] = self.heating_system.wood_consumption
         results['Heating system pellet consumption [kg]'] = self.heating_system.pellet_consumption
-        results['Heating system DH consumption [Wh]'] = self.heating_system.DH_consumption
-        results['Heating system electric consumption [Wh]'] = self.heating_system.electric_consumption
-        results['Cooling system electric consumption [Wh]'] = self.cooling_system.electric_consumption
+        results['Heating system DH consumption [kWh]'] = self.heating_system.DH_consumption/1000
+        results['Heating system electric consumption [kWh]'] = self.heating_system.electric_consumption/1000
+        results['Cooling system electric consumption [kWh]'] = self.cooling_system.electric_consumption/1000
 
         results = pd.DataFrame(results)
 

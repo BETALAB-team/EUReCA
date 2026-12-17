@@ -61,6 +61,7 @@ def load_config(file: str = None):
             CONFIG.read(file)
         elif file.endswith('json'):
             CONFIG = Config.from_json(file)
+
         else:
             raise ValueError(f'Config file must be .json or .ini')
     except (FileNotFoundError, AttributeError):
@@ -243,7 +244,7 @@ class Config(configparser.ConfigParser):
             if isinstance(file_path, dict):
                 config_dict.read_dict(file_path)
             else:
-                with open(file_path, "r") as json_data_file:
+                with open(file_path, "r", encoding="utf-8") as json_data_file:
                     config_dict.read_dict(json.load(json_data_file))
         except FileNotFoundError:
             raise FileNotFoundError(f"Config file {file_path} not found")
