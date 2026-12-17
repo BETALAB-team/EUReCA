@@ -1,0 +1,10 @@
+{
+  "buildings": 25,
+  "surfaces": 205,
+  "affected_hours": 40335,
+  "fractional_hours": 40331,
+  "mean_abs_fraction": 9.425167497344517e-05,
+  "max_abs_fraction": 0.05911685291397373,
+  "p99_abs_fraction": 0.001080457405238659,
+  "over_001": 91
+}

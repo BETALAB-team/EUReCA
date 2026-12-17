@@ -168,17 +168,31 @@ writes results and logs to the selected output directory. Use `--config` to
 select a different simulation settings JSON. If running from an installed
 package, pass `--input-dir` with the path to a copy of the example inputs.
 
-#### Directional-lobe shading
+#### Urban shading
 
-The default urban shading method is `legacy`. To run the five-building example
-with the article's directional-lobe model, use a separate output directory.
+When shading is enabled, choose `shading_backend` in Python or
+`--shading-backend` on the district CLI.
 
-```sh
+* `dynamic` (default) uses legacy below 75 buildings and fractional lobe
+  shading from 75 buildings with Numba enabled. Without Numba it uses legacy.
+* `legacy` forces the original binary shading calculation.
+* `lobe` forces fractional direct-beam shading at any size. Install
+  `pip install -e ".[speed]"` for compiled fitting and queries.
+
+~~~sh
 python -m eureca.city --shading-backend lobe --output-dir output_lobe
-```
+python -m eureca.city --shading-backend dynamic --lobe-min-buildings 5
+~~~
 
-In Python, pass `shading_calculation=True, shading_backend="lobe"` to `City`.
-Scenario cities inherit the selected method. During initialization EUReCA fits
+In Python, pass `shading_calculation=True, shading_backend="dynamic"` to
+`City`. Set `lobe_min_buildings` to override the inclusive dynamic threshold,
+even without Numba. Read `city.resolved_shading_backend` for the method used
+(`None` if disabled). Neighbouring buildings count even if they only cast shadows.
+To reproduce earlier results, explicitly select `legacy`. The two methods
+produce different solar gains. See the [timings and accuracy checks](benchmarks/shading.md)
+for warm and first-run costs, the crossover and limitations.
+
+During lobe initialization EUReCA fits
 one record per convex receiver piece from nearby walls and roofs of other
 buildings, then queries those records on the weather time grid. Geometry must
 use metre coordinates with x east, y north and z up. GeoJSON courtyard openings

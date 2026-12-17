@@ -25,6 +25,7 @@ from eureca.building.geometry.surface import Surface, SurfaceInternalMass
 from eureca.building.geometry.polygons import normal_versor_2
 from eureca.building.system.air_handling_unit import AirHandlingUnit
 from eureca.city._district_summary import district_summary
+from eureca.city._shading_policy import select_backend, validate_backend
 from eureca.city.end_uses import load_schedules
 from eureca.city.envelope_types import load_envelopes
 from eureca.city.systems_templates import load_system_templates
@@ -55,7 +56,8 @@ class City():
                  shading_calculation = CONFIG.do_solar_shading_calculation,
                  systems_templates_file = None,
                  *,
-                 shading_backend="legacy",
+                 shading_backend="dynamic",
+                 lobe_min_buildings=None,
                  _validate_calendar_grid=False,
                  ):
         """Initializes the City object by loading data and preparing the simulation environment.
@@ -76,12 +78,15 @@ class City():
             1C or 2C string
         shading_calculation : bool, default False
             whether to do or not the mutual shading calculation
-        shading_backend : {"legacy", "lobe"}
+        shading_backend : {"legacy", "lobe", "dynamic"}
             Select the urban shading model when shading is enabled.
+        lobe_min_buildings : int, optional
+            Override the benchmark policy in dynamic mode with an inclusive threshold.
         """
-        if shading_backend not in ("legacy", "lobe"):
-            raise ValueError("shading_backend must be legacy or lobe")
+        validate_backend(shading_backend, lobe_min_buildings)
         self.shading_backend = shading_backend
+        self.lobe_min_buildings = lobe_min_buildings
+        self.resolved_shading_backend = None
         self._lobe_casters = []
         self.__city_surfaces = []  # List of all the external surfaces of a city
         # Loading weather file
@@ -132,6 +137,12 @@ class City():
             )
         self._building_model = value
 
+    def _select_shading(self, count):
+        # Include unsimulated neighbours, which still cast shadows.
+        self.resolved_shading_backend = (select_backend(
+            self.shading_backend, count, self.lobe_min_buildings
+        ) if self.shading_calculation else None)
+
     def buildings_creation_from_cityjson(self,json_path):
         """
         Creates building objects from a CityJSON file.
@@ -177,6 +188,7 @@ class City():
         self.buildings_objects = {}
         self.buildings_info = {}
 
+        self._select_shading(len(self.json_buildings))
         for bd_key, bd_data in self.json_buildings.items():
             # Setting the attributes of the building
             vertices_list = self.cityjson.j['vertices']
@@ -193,7 +205,7 @@ class City():
                 if geo['type'] == 'MultiSurface':
                     boundaries = geo['boundaries']
                     for surface in boundaries:
-                        if self.shading_calculation and self.shading_backend == "lobe" and len(surface) > 1:
+                        if self.shading_calculation and self.resolved_shading_backend == "lobe" and len(surface) > 1:
                             raise ValueError("Lobe shading requires CityJSON faces with holes to be partitioned before loading")
                         for subsurface in surface:
                             surf = []
@@ -207,7 +219,7 @@ class City():
 
                             if surface.surface_type != "GroundFloor":
                                 self.__city_surfaces.append(surface)
-                                if self.shading_calculation and self.shading_backend == "lobe":
+                                if self.shading_calculation and self.resolved_shading_backend == "lobe":
                                     self._lobe_casters.append((bd_key, surface))
 
                             # TODO: Update wwr calculation
@@ -381,6 +393,7 @@ class City():
 
         # Extrusion from the footprint operation
         self.cityjson["new_id"] = self.cityjson["id"].astype(str)
+        self._select_shading(self.cityjson["new_id"].nunique())
         for bd_data in self.cityjson.to_dict("records"):
             id = bd_data["new_id"]
             self.json_buildings[id] = bd_data
@@ -516,7 +529,7 @@ class City():
 
                         if surface.surface_type != "GroundFloor":
                             self.__city_surfaces.append(surface)
-                            if self.shading_calculation and self.shading_backend == "lobe":
+                            if self.shading_calculation and self.resolved_shading_backend == "lobe":
                                 if surface.surface_type == "Roof" and list_of_int_rings:
                                     z = vertices[0][2]
                                     surface._shading_holes = [
@@ -1153,7 +1166,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         None
         """
         
-        use_legacy_shading = self.shading_calculation and self.shading_backend == "legacy"
+        use_legacy_shading = self.shading_calculation and self.resolved_shading_backend == "legacy"
         toll_az = CONFIG.urban_shading_tolerances[0]
         toll_dist = CONFIG.urban_shading_tolerances[1]
         toll_theta = CONFIG.urban_shading_tolerances[2]
@@ -1266,7 +1279,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                                             self.__city_surfaces[x].shading_coupled_surfaces.append([dist,y])
                                             self.__city_surfaces[y].shading_coupled_surfaces.append([dist,x])
         
-        if self.shading_calculation and self.shading_backend == "lobe":
+        if self.shading_calculation and self.resolved_shading_backend == "lobe":
             from eureca.city._lobe_shading import DistrictLobeShading
 
             self._lobe_shading = DistrictLobeShading(self._lobe_casters, self.buildings_objects)

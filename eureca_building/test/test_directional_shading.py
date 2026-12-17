@@ -129,3 +129,45 @@ def test_thermal_models_apply_sunlit_fraction_once_to_beam(monkeypatch):
     dark = zone.theta_eq_tot[-1]
     assert dark < 10.
     np.testing.assert_allclose(zone.theta_eq_tot - dark, (.6 / 20.) * (8. / 12.) * shortwave)
+
+
+def test_dynamic_policy_and_explicit_choices(monkeypatch):
+    from eureca.building.geometry import directional_lobes as lobes
+    from eureca.city._shading_policy import select_backend, LOBE_MIN_BUILDINGS
+
+    monkeypatch.setattr(lobes, "_kernels", object())
+    assert select_backend("dynamic", LOBE_MIN_BUILDINGS - 1) == "legacy"
+    assert select_backend("dynamic", LOBE_MIN_BUILDINGS) == "lobe"
+    assert select_backend("dynamic", 5, 6) == "legacy"
+    assert select_backend("dynamic", 6, 6) == "lobe"
+    assert select_backend("legacy", 1000, 1) == "legacy"
+    monkeypatch.setattr(lobes, "_kernels", None)
+    assert select_backend("dynamic", 1000) == "legacy"
+    assert select_backend("lobe", 1, 1000) == "lobe"
+    with pytest.raises(ValueError, match="shading_backend"):
+        select_backend("invalid", 1000)
+    for invalid in [0, -1, 1.5, True]:
+        with pytest.raises(ValueError, match="positive integer"):
+            select_backend("dynamic", 5, invalid)
+
+
+def test_compiled_projection_and_fractional_queries_match_reference(monkeypatch):
+    from eureca.building.geometry import directional_lobes as lobes
+    if lobes._kernels is None:
+        pytest.skip("requires the speed extra")
+    receiver = surface_faces(wall(0, 10))[0]
+    caster = surface_faces(wall(4, 8, 2))[0]
+    directions = sun_directions(np.arange(360.), np.linspace(2., 80., 360))
+    plane = ReceiverPlane(receiver)
+    actual = plane.caster_fractions(caster, directions)
+    batch = lobes.CasterBatch([caster])
+    record = batch.record((receiver, [0]))
+    azimuth = np.linspace(-90., 90., 360)
+    elevation = np.linspace(2., 70., 360)
+    fast = record.shaded_fraction(azimuth, elevation)
+    assert np.any((fast > 0.) & (fast < 1.))
+    monkeypatch.setattr(lobes, "_kernels", None)
+    np.testing.assert_allclose(actual, plane.caster_fractions(caster, directions), atol=1e-10)
+    np.testing.assert_allclose(fast, record.shaded_fraction(azimuth, elevation), atol=1e-12)
+    reference = fit_record(receiver, [(0, caster)])
+    np.testing.assert_allclose(fast, reference.shaded_fraction(azimuth, elevation), atol=.005)

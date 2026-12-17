@@ -4,6 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
+from eureca.city._shading_policy import BACKENDS
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -24,8 +26,10 @@ def main(argv=None):
         default=Path("output_folder"),
         help="directory for simulation results and logs (default: ./output_folder)",
     )
-    parser.add_argument("--shading-backend", choices=("legacy", "lobe"), default="legacy",
-                        help="urban direct-beam shading method (default: legacy)")
+    parser.add_argument("--shading-backend", choices=BACKENDS, default="dynamic",
+                        help="urban direct-beam shading method (default: dynamic)")
+    parser.add_argument("--lobe-min-buildings", type=int,
+                        help="in dynamic mode, use lobe at or above this building count")
     args = parser.parse_args(argv)
 
     input_dir = args.input_dir.resolve()
@@ -50,10 +54,12 @@ def main(argv=None):
         systems_templates_file=str(input_dir / "systems.xlsx"),
         shading_calculation=True,
         shading_backend=args.shading_backend,
+        lobe_min_buildings=args.lobe_min_buildings,
         building_model="1C",
         output_folder=str(output_dir),
         _validate_calendar_grid=True,
     )
+    print(f"Shading: {city.shading_backend} -> {city.resolved_shading_backend}")
     city.simulate(output_type="csv")
 
 

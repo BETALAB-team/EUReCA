@@ -1,7 +1,11 @@
 """Build receiver records from the district envelope and evaluate them on its weather grid."""
+from concurrent.futures import ThreadPoolExecutor
+import os
+
 import numpy as np
 from scipy.spatial import cKDTree
 
+from eureca.building.geometry import directional_lobes as lobes
 from eureca.building.geometry.directional_lobes import RADIUS_M, fit_record, sun_directions, surface_faces
 
 
@@ -12,6 +16,9 @@ class DistrictLobeShading:
         casters = [(owner, face) for owner, surface in physical_surfaces for face in surface_faces(surface)]
         tree = cKDTree([face.center[:2] for _, face in casters]) if casters else None
         self.receivers = {}
+        jobs = []
+        targets = []
+        batch = lobes.CasterBatch([face for _, face in casters]) if casters and lobes._kernels else None
         for owner, building in buildings.items():
             for zone in building._thermal_zones_list:
                 for surface in zone._surface_list:
@@ -22,9 +29,20 @@ class DistrictLobeShading:
                     records = []
                     for piece in pieces:
                         nearby = tree.query_ball_point(piece.center[:2], RADIUS_M) if tree is not None else []
-                        candidates = [(i, casters[i][1]) for i in nearby if casters[i][0] != owner]
-                        records.append((piece.area/area, fit_record(piece, candidates)))
+                        ids = [i for i in nearby if casters[i][0] != owner]
+                        if batch is None:
+                            candidates = [(i, casters[i][1]) for i in ids]
+                            records.append((piece.area/area, fit_record(piece, candidates)))
+                        else:
+                            jobs.append((piece, ids))
+                            targets.append((records, piece.area/area))
                     self.receivers[surface] = (pieces[0].normal, records)
+
+        if jobs:
+            # Compiled fitting releases the GIL. Keep stable piece order for summation.
+            with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+                for (records, weight), record in zip(targets, pool.map(batch.record, jobs)):
+                    records.append((weight, record))
 
     def apply_weather(self, hourly_data):
         # EUReCA's weather azimuth has zero at south. The paper uses zero at north.

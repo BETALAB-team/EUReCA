@@ -12,6 +12,15 @@ from scipy.optimize import least_squares
 from shapely.geometry import Polygon
 from shapely.ops import triangulate
 
+try:
+    from numba import config as _numba_config
+    if _numba_config.DISABLE_JIT:
+        _kernels = None
+    else:
+        from . import _lobe_kernels as _kernels
+except ImportError:
+    _kernels = None
+
 RADIUS_M = 250.0
 MAX_CASTERS = 160
 GAMMA = 0.6
@@ -101,6 +110,7 @@ class ReceiverPlane:
         self.face = face
         self.basis = _plane_basis(face.normal)
         xy = (face.vertices-face.center) @ self.basis[:, :2]
+        self.xy = xy
         self.polygon = Polygon(xy)
 
     def caster_fractions(self, caster, directions):
@@ -110,6 +120,8 @@ class ReceiverPlane:
         front = local_sun[:, 2] > PLANE_EPS
         result = np.zeros(len(directions))
         if len(vertices) >= 3 and front.any():
+            if _kernels is not None:
+                return _kernels.project(self.xy, vertices, local_sun, self.polygon.area, PLANE_EPS)
             slopes = local_sun[front, :2] / local_sun[front, 2, None]
             xy = vertices[:, :2] - slopes[:, None, :] * vertices[:, 2, None]
             projected = shapely.polygons(xy)
@@ -164,6 +176,9 @@ def _fit_pair(plane, caster, global_az, global_el):
     start = [az0+_signed_angle(mean_az-az0), mean_el, max(.5, width_az), max(.5, width_el), peak]
     initial = np.clip(start, lo+1e-8, hi-1e-8)
 
+    if _kernels is not None:
+        return _kernels.fit(az, el, values, initial, lo, hi), peak, mass
+
     def residual(params):
         return (1.+4.*values)*(_biweight(az, el, params)-values)
 
@@ -183,11 +198,15 @@ class LobeRecord:
         """Query the quantised article record at north-clockwise sun positions."""
         azimuth = np.asarray(azimuth, dtype=float)
         elevation = np.asarray(elevation, dtype=float)
-        params = self.packed.astype(float) / _SCALE
+        if azimuth.ndim != 1 or azimuth.shape != elevation.shape:
+            raise ValueError("Sun angles must be matching one-dimensional arrays")
+        params = self.packed[self.packed[:, 4] > 0].astype(float) / _SCALE
         params[:, 0] = (params[:, 0] + float(self.normal_azimuth)) % 360.
         result = np.zeros(len(azimuth))
         if not len(params):
             return result
+        if _kernels is not None:
+            return _kernels.query(azimuth, elevation, params, GAMMA)
         for start in range(0, len(result), 512):
             chunk = slice(start, start+512)
             marginal = _biweight(azimuth[chunk, None], elevation[chunk, None], params)
@@ -214,7 +233,40 @@ def fit_record(receiver, candidates):
     selected = fits[:MAX_CASTERS]
     ids = np.array([key[3] for key, _ in selected], dtype=np.int64)
     params = np.array([row for _, row in selected], dtype=float).reshape(-1, 5)
+    return _pack(receiver, ids, params)
+
+
+def _pack(receiver, ids, params):
     normal_az, _ = _angles(receiver.normal)
     params[:, 0] = _signed_angle(params[:, 0]-normal_az)
     packed = np.rint(np.clip(params, [-180.,-90.,0.,0.,0.], [180.,90.,180.,90.,1.])*_SCALE)
     return LobeRecord(np.float32(normal_az), ids, packed.astype(np.int16))
+
+
+class CasterBatch:
+    """Shared contiguous geometry for independent compiled receiver fits."""
+
+    def __init__(self, faces):
+        self.vertices = np.concatenate([f.vertices for f in faces])
+        self.offsets = np.cumsum([0]+[len(f.vertices) for f in faces])
+        self.centers = np.array([f.center for f in faces])
+        self.areas = np.array([f.area for f in faces])
+        a, e = np.meshgrid(np.arange(11.25, 360., 22.5), [7., 17., 27., 38., 52., 67., 82.])
+        self.az, self.el = a.ravel(), e.ravel()
+        self.directions = sun_directions(self.az, self.el)
+
+    def record(self, job):
+        receiver, ids = job
+        ids = np.asarray(ids, dtype=np.int64)
+        if not len(ids):
+            return _pack(receiver, ids, np.empty((0, 5)))
+        basis = _plane_basis(receiver.normal)
+        xy = (receiver.vertices-receiver.center) @ basis[:, :2]
+        front = self.directions @ receiver.normal > .02
+        fits = _kernels.fit_batch(receiver.vertices, receiver.center, basis, xy, receiver.area,
+                                  self.vertices, self.offsets, self.centers, ids,
+                                  self.az[front], self.el[front], PLANE_EPS)
+        delta = self.centers[ids]-receiver.center
+        score = self.areas[ids]/np.maximum(1e-10, (delta*delta).sum(axis=1))
+        order = np.lexsort((ids, -score, -fits[:, 6], -fits[:, 5]))[:MAX_CASTERS]
+        return _pack(receiver, ids[order], fits[order, :5])
