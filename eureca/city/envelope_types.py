@@ -38,31 +38,35 @@ def load_envelopes(path):
         raise FileNotFoundError(f'ERROR Failed to open the archetype xlsx file {path}... Insert a proper path')
 
     constructions = construction_dataset.constructions_dict
-    # URBEM can reference the asymmetric ground assembly twice even though
-    # a symmetric ceiling is defined. Never infer an ID from row position.
-    ceilings = {}
+    # URBEM sometimes repeats an exterior ID for an interior surface.
+    # Require a unique, correctly typed pair in the same archetype.
+    interiors = {}
     for assembly in constructions.values():
-        if assembly.construction_type == "IntCeiling":
-            ceilings.setdefault(assembly.name, []).append(assembly)
+        if assembly.construction_type in ("IntCeiling", "IntWall"):
+            key = (assembly.construction_type, assembly.name)
+            interiors.setdefault(key, []).append(assembly)
+
+    def interior(row, inside, outside, element):
+        assembly = constructions[row[inside]]
+        prefix = f"{row['name']}_{element}"
+        if (row[inside] == row[outside] and assembly.construction_type == outside
+                and assembly.name == f"{prefix}_Asim"):
+            matches = interiors.get((inside, f"{prefix}_Sim"), ())
+            if len(matches) == 1:
+                return matches[0]
+        return assembly
 
     envelopes_by_name = {}
     for envelope_id in envelopes.index:
         try:
             row = envelopes.loc[envelope_id]
-            ceiling = constructions[row["IntCeiling"]]
-            if (row["IntCeiling"] == row["GroundFloor"]
-                    and ceiling.construction_type == "GroundFloor"
-                    and ceiling.name == f"{row['name']}_floor_Asim"):
-                matches = ceilings.get(f"{row['name']}_floor_Sim", ())
-                if len(matches) == 1:
-                    ceiling = matches[0]
             envelope = EnvelopeType(
                 name=row["name"],
                 roof=constructions[row["Roof"]],
                 ground_floor=constructions[row["GroundFloor"]],
-                interior_ceiling=ceiling,
+                interior_ceiling=interior(row, "IntCeiling", "GroundFloor", "floor"),
                 external_wall=constructions[row["ExtWall"]],
-                interior_wall=constructions[row["IntWall"]],
+                interior_wall=interior(row, "IntWall", "ExtWall", "wall"),
                 window=construction_dataset.windows_dict[row["Window"]],
             )
             envelopes_by_name[envelope.name] = envelope

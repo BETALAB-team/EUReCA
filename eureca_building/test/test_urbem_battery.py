@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 
-def test_urbem_ceiling_uses_symmetric_assembly(tmp_path, monkeypatch):
+def test_urbem_interiors_use_symmetric_assemblies(tmp_path, monkeypatch):
     from eureca.config import CONFIG
     monkeypatch.setattr(CONFIG, "output_path", str(tmp_path))
     from eureca.city.envelope_types import load_envelopes
@@ -15,6 +15,10 @@ def test_urbem_ceiling_uses_symmetric_assembly(tmp_path, monkeypatch):
     envelopes = load_envelopes(str(path))
     assert len(envelopes) == 93
     for name, envelope in envelopes.items():
+        assert envelope.external_wall.construction_type == "ExtWall"
+        assert envelope.external_wall.name == name + "_wall_Asim"
+        assert envelope.interior_wall.construction_type == "IntWall"
+        assert envelope.interior_wall.name == name + "_wall_Sim"
         assert envelope.ground_floor.construction_type == "GroundFloor"
         assert envelope.ground_floor.name == name + "_floor_Asim"
         assert envelope.interior_ceiling.construction_type == "IntCeiling"
@@ -35,16 +39,24 @@ def test_urbem_requires_unique_match(count, tmp_path, monkeypatch):
     assemblies = {1: ground, 2: Construction.from_U_value("explicit", 1., construction_type="IntCeiling")}
     for i in range(count):
         assemblies[20+i] = Construction.from_U_value("test_floor_Sim", 1., construction_type="IntCeiling")
+    assemblies[3] = Construction.from_U_value("test_wall_Asim", 1., construction_type="ExtWall")
+    assemblies[4] = Construction.from_U_value("partition", 1., construction_type="IntWall")
+    assemblies[5] = Construction.from_U_value("test_wall_Sim", 1., construction_type="ExtWall")
+    for i in range(count):
+        assemblies[30+i] = Construction.from_U_value("test_wall_Sim", 1., construction_type="IntWall")
     dataset = SimpleNamespace(constructions_dict=assemblies, windows_dict={0: object()})
     monkeypatch.setattr(module.ConstructionDataset, "read_excel", lambda path: dataset)
-    row = dict(name="test", GroundFloor=1, Roof=1, ExtWall=1, IntWall=1, Window=0)
+    row = dict(name="test", GroundFloor=1, Roof=1, ExtWall=3, Window=0)
     for reference in (1, 2):
-        data = pd.DataFrame([dict(row, IntCeiling=reference)])
+        data = pd.DataFrame([dict(row, IntCeiling=reference, IntWall=reference+2)])
         monkeypatch.setattr(module.pd, "read_excel", lambda *args, **kwargs: data)
         envelope = module.load_envelopes("test.xlsx")["test"]
         expected = 20 if count == 1 and reference == 1 else reference
         assert envelope.interior_ceiling is assemblies[expected]
         assert envelope.ground_floor is ground
+        assert envelope.external_wall is assemblies[3]
+        expected_wall = 30 if count == 1 and reference == 1 else reference+2
+        assert envelope.interior_wall is assemblies[expected_wall]
 
 
 @pytest.mark.parametrize("compiled", [False, True])
