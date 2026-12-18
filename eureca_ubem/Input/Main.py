@@ -9,6 +9,7 @@ from eureca.config import load_config
 
 # Choose one solver for all 1,000 buildings, then press F5.
 solver = "numba"  # "python" or "numba"
+low_memory = True  # Keep geometry and summaries, release annual zone arrays after each building.
 full_year = True
 print_building_files = False  # District summaries are always written.
 
@@ -67,6 +68,7 @@ def main():
     else:
         city.simulate(
             solver=solver,
+            low_memory=low_memory,
             print_single_building_results=print_building_files,
             retain_building_results=False,
             output_type=output_type,

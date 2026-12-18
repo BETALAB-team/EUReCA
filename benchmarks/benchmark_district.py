@@ -10,6 +10,7 @@ import logging
 import os
 from pathlib import Path
 import random
+import sys
 import tempfile
 import shutil
 from unittest.mock import patch
@@ -18,7 +19,28 @@ from contextlib import ExitStack
 from stock import INPUT, SEED, generate
 
 
-def run(model, mode, count, out, *, summary_only=False, save_outputs=False):
+def peak_memory_mib():
+    """Process peak working set on Windows or peak resident set on Unix."""
+    if sys.platform == "win32":
+        import ctypes as ct
+        from ctypes import wintypes
+
+        class Counters(ct.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD),
+                        ("peak", ct.c_size_t), ("remaining", ct.c_size_t * 7)]
+
+        counters = Counters()
+        counters.cb = ct.sizeof(counters)
+        if not ct.windll.psapi.GetProcessMemoryInfo(ct.c_void_p(-1), ct.byref(counters), counters.cb):
+            raise ct.WinError()
+        return counters.peak / 2**20
+
+    import resource
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak / (2**20 if sys.platform == "darwin" else 1024)
+
+
+def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_memory=False):
     import numpy as np
     import pandas as pd
     import numba
@@ -38,7 +60,7 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False):
     np.random.seed(SEED)
     path = Path("district.geojson")
     path.write_text(json.dumps(generate(count), separators=(",", ":")))
-    report = dict(model=model, mode=mode, count=count, seed=SEED, numba=numba.__version__,
+    report = dict(model=model, mode=mode, count=count, seed=SEED, low_memory=low_memory, numba=numba.__version__,
                   dataset_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     rows, accepted = [], []
     compiler = event.TimingListener()
@@ -63,6 +85,23 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False):
             return result
         return wrapper
 
+    # Time only generator advancement. Time spent solving or exporting the
+    # yielded building belongs to the other phases.
+    prepare = City._prepared_buildings
+
+    def timed_preparation(*args, **kwargs):
+        buildings = prepare(*args, **kwargs)
+        report["loads_s"] = report["loads_jit_s"] = 0.
+        while True:
+            before = jit()
+            start = clock()
+            item = next(buildings, None)
+            report["loads_s"] += clock() - start
+            report["loads_jit_s"] += jit() - before
+            if item is None:
+                return
+            yield item
+
     original = _annual.run
     def track(*args, **kwargs):
         used = original(*args, **kwargs)
@@ -72,6 +111,8 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False):
     with ExitStack() as stack:
         stack.enter_context(event.install_listener("numba:compile", compiler))
         stack.enter_context(patch.object(_annual, "run", track))
+        if low_memory:
+            stack.enter_context(patch.object(City, "_prepared_buildings", timed_preparation))
         for cls, attr, key in [(City, "geometric_preprocessing", "geometry"),
                                (City, "loads_calculation", "loads"), (Building, "simulate", "building")]:
             stack.enter_context(patch.object(cls, attr, measure(getattr(cls, attr), key)))
@@ -88,8 +129,9 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False):
         assert city.resolved_shading_backend == (None if mode == "off" else mode)
         assert len(city.buildings_objects) == count
         options = {"retain_building_results": False} if summary_only else {}
-        city.simulate(print_single_building_results=False, output_type="csv", **options)
+        city.simulate(print_single_building_results=False, output_type="csv", low_memory=low_memory, **options)
         end = clock()
+        report["peak_memory_MiB"] = peak_memory_mib()
         report["total_s"] = end-started
         report["jit_s"] = jit()
 
@@ -117,7 +159,8 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False):
     assert len(hourly) == 8760 and np.isfinite(hourly["Electric Load [MW]"]).all()
     report["electricity_MWh"] = float(hourly["Electric Load [MW]"].sum())
     assert len(pd.read_csv("output/Buildings_summary.csv", sep=";")) == count
-    prefix = out/f"{model}-{mode}"
+    suffix = "-low-memory" if low_memory else ""
+    prefix = out/f"{model}-{mode}{suffix}"
     prefix.with_suffix(".json").write_text(json.dumps(report, indent=2)+"\n")
     with prefix.with_suffix(".csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
@@ -134,6 +177,7 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=["off", "legacy", "lobe"])
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--summary-only", action="store_true")
+    parser.add_argument("--low-memory", action="store_true", help="prepare and solve buildings individually")
     parser.add_argument("--save-outputs", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -148,7 +192,7 @@ if __name__ == "__main__":
             for key in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "NUMBA_NUM_THREADS"):
                 os.environ[key] = "1"
             run(args.model, args.mode, args.count, output, summary_only=args.summary_only,
-                save_outputs=args.save_outputs)
+                save_outputs=args.save_outputs, low_memory=args.low_memory)
         finally:
             logging.shutdown()
             os.chdir(cwd)

@@ -84,7 +84,7 @@ def main(argv=None):
     if not immediate and not args.summaries_only and archive is None:
         from uuid import uuid4
         archive = output_dir / f"building-results-{uuid4().hex[:12]}"
-    city.simulate(print_single_building_results=immediate, output_type="csv",
+    city.simulate(low_memory=True, print_single_building_results=immediate, output_type="csv",
                   export_csv=not args.no_csv, archive_dir=archive,
                   retain_building_results=archive is not None)
     if archive:

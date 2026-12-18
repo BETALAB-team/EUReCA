@@ -680,15 +680,29 @@ class City():
         None
         """
         
+        for _ in self._prepared_buildings(region, "Loads and systems", transient=False):
+            pass
+
+    def _prepared_buildings(self, region, label, *, transient):
+        """Share district sampling and solar inputs across the building iterator."""
         if isinstance(region, str):
             italian_el_loads = get_italian_random_el_loads(len(self.buildings_info.values()),region)
             italian_el_loads["Index"] = list(self.buildings_info.keys())
             italian_el_loads.set_index("Index", drop=True, inplace = True)
         
         solar = _SolarInputs()
-        for bd_id, building_info in _progress(self.buildings_info.items(), "Loads and systems"):
-            # iiii=iiii+1
+        for bd_id, building_info in _progress(self.buildings_info.items(), label):
             building_obj = self.buildings_objects[bd_id]
+            if transient:
+                # Share geometry and shading. Only the working zones should acquire
+                # annual arrays, HVAC state and the loads appended during setup.
+                building_obj = copy.copy(building_obj)
+                zones = [copy.copy(zone) for zone in building_obj._thermal_zones_list]
+                for zone in zones:
+                    zone.internal_loads_list = zone.internal_loads_list.copy()
+                    zone.infiltration_list = zone.infiltration_list.copy()
+                    zone.domestic_hot_water_list = zone.domestic_hot_water_list.copy()
+                building_obj._thermal_zones_list = zones
 
             if len(building_obj._thermal_zones_list) > 1:
                 zones_objs = [
@@ -797,6 +811,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                 # TODO: add battery/non battery config in solar techologies column ["Only PV, PV and battery"]
             if "ST" in building_info["Solar technologies"]:
                 building_obj.add_solar_thermal(weather_obj=self.weather_file)
+            yield bd_id, building_obj
                
     def simulate_quasi_steady_state(self):
         """
@@ -828,12 +843,17 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
     def simulate(self, print_single_building_results=CONFIG.print_single_building_results,
                  output_type=CONFIG.output_file_format, *, export_csv=True,
                  export_geojson=True, retain_building_results=None, archive_dir=None,
-                 solver="auto"):
+                 solver="auto", low_memory=False):
         """Simulate the district and optionally write summaries and building files.
 
         Select "python" for the timestep solver or "numba" to require the
         compiled annual solver for every building. The default "auto" allows
         each building to fall back to Python when required.
+
+        With low_memory=True, prepare and solve one building at a time.
+        The district retains geometry, summaries and any requested archive.
+        Prepared zones and final HVAC states are not kept on buildings_objects.
+        Use this mode on a fresh City before calling loads_calculation.
 
         Set export_csv=False to defer all CSVs. When individual files are
         disabled, compressed building results are retained by default until the
@@ -855,10 +875,14 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
             raise ValueError("archive_dir requires retaining building results")
         archive = BuildingArchive(archive_dir) if retain_building_results else None
         try:
-            self.loads_calculation(region="Veneto")
+            if low_memory:
+                buildings = self._prepared_buildings("Veneto", label, transient=True)
+            else:
+                self.loads_calculation(region="Veneto")
+                buildings = ((key, self.buildings_objects[key])
+                             for key in _progress(self.buildings_info, label))
             district = DistrictResults(CONFIG)
-            for key in _progress(self.buildings_info, label):
-                building = self.buildings_objects[key]
+            for key, building in buildings:
                 if write_buildings:
                     frame = building.simulate(self.weather_file, output_folder=self.output_folder,
                                               output_type=output_type, **options)
@@ -1163,7 +1187,9 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                 # iiiii=0
                 if self.__city_surfaces[x].shading_coupled_surfaces != []:
                     self.__city_surfaces[x].shading_calculation = 'On'
-                    shading = [0]*len(self.__city_surfaces[x].shading_coupled_surfaces)
+                    # Legacy shadows are binary. Accumulate in one byte per
+                    # timestep instead of keeping a mask for every neighbour.
+                    shaded = np.zeros_like(self.weather_file.hourly_data["solar_position_azimuth"], dtype=bool)
                     for y in range(len(self.__city_surfaces[x].shading_coupled_surfaces)):
                         # iiii=iiii+1
                         # iiiii=iiiii+1
@@ -1256,15 +1282,9 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                             shading_az2 = shading_sol_az2[0] & shading_sol_az2[1]
                             shading_az = shading_az1 | shading_az2
                             shading_tot = shading_sol_h & shading_az
-                        shading[y] = shading_tot
-                    for y in range(len(self.__city_surfaces[x].shading_coupled_surfaces)):
-                        if y == 0:
-                            shading_eff = shading[y]
-                        else:
-                            shading_eff = shading_eff | shading[y]
-                    shading_eff_01 = (1 - np.where(shading_eff==True,1,shading_eff))
-                    shading_eff_01 = np.where(shading_eff_01==0, 0. ,shading_eff_01)
-                    self.__city_surfaces[x].shading_coefficient = shading_eff_01
+                        shaded |= shading_tot
+                    np.logical_not(shaded, out=shaded)
+                    self.__city_surfaces[x].shading_coefficient = shaded
 
     # def create_urban_canyon(self,sim_time,calc,data):
     #

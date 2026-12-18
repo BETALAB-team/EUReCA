@@ -181,6 +181,14 @@ city.export_csv(output_folder="all-results")           # all buildings and summa
 city.release_building_results()                        # remove the temporary archive
 ~~~
 
+* Set `low_memory=True` on a fresh City to prepare and simulate one building
+  at a time. This keeps geometry, summaries and optional CSV archives available.
+  Annual zone arrays and final HVAC states are discarded. Leave the Python API
+  default (`False`) if you need to inspect those states. The district CLI and
+  the Spyder example use low-memory mode for dynamic simulations.
+  To measure peak process memory, run
+  `python benchmarks/benchmark_district.py 1C off --summary-only --low-memory --out results`
+  and repeat without `--low-memory` for comparison.
 * Set `export_csv=False` in `simulate` to skip summary CSVs as well. Use
   `export_geojson=False` to skip the GeoJSON. Summary tables remain available
   as `city.district_hourly_results` and `city.buildings_summary`.
