@@ -6,6 +6,8 @@ __license__ = "MIT"
 __version__ = "0.1"
 __maintainer__ = "Enrico Prataviera"
 
+import json
+from pathlib import Path
 import os
 import logging
 from datetime import date
@@ -13,6 +15,7 @@ from datetime import date
 import pandas as pd
 import numpy as np
 
+from eureca.city import iso18523
 from eureca_building.config import CONFIG
 from eureca_building.schedule import Schedule
 from eureca_building.internal_load import People, Lights, ElectricLoad, InternalLoad
@@ -42,7 +45,8 @@ def load_schedules(path):
     ----------
     path : str
         Workbook path. The GeneralData sheet provides archetype settings
-        and the shared list of holiday day indices.
+        and the shared list of holiday day indices. An optional adjacent
+        <workbook stem>.iso18523.json selects representative profiles.
 
     Returns
     -------
@@ -65,14 +69,40 @@ def load_schedules(path):
     holiday_list = settings_sheet["Holidays from 0 to 364"].iloc[0]
     holidays = _holiday_indices(holiday_list)
 
+    presets = {}
+    if isinstance(path, (str, os.PathLike)):
+        sidecar = Path(path).with_suffix(".iso18523.json")
+        if sidecar.is_file():
+            presets = json.loads(sidecar.read_text(encoding="utf-8"))
+    profiles = presets.get("profiles", [])
+    aliases = presets.get("aliases", {})
     end_uses = {}
     for archetype_name, archetype_sheet in sheets.items():
-        if archetype_name == "GeneralData":
+        if archetype_name == "GeneralData" or archetype_name in profiles or archetype_name in aliases:
             continue
         daily_profiles = archetype_sheet.iloc[1:]  # Skip only the units row.
         end_uses[archetype_name] = EndUse.load_daily_sched(
             archetype_name, daily_profiles, general_data, holidays
         )
+    for name in profiles:
+        # Keep workbook system settings, using the specified template for new uses.
+        template = name if name in general_data.index else next(
+            (label for label, target in aliases.items()
+             if target == name and label in general_data.index), presets["system_template"]
+        )
+        scalars = general_data.loc[[template]].rename(index={template: name})
+        scalars.loc[name, ["DomesticHotWater calculation", "Appliances calculation"]] = "Schedule"
+        use = EndUse.load_daily_sched(
+            name, iso18523.daily_profiles(name, presets), scalars,
+            iso18523.holidays_for(name, presets, holidays),
+        )
+        ahu = use.air_handling_unit_system
+        ahu["ahu_availability"].schedule[ahu["ventilation_flow_rate"].schedule.schedule == 0] = 0
+        end_uses[name] = use
+    for alias, target in aliases.items():
+        if target not in profiles or alias in profiles:
+            raise ValueError(f"Invalid ISO schedule alias {alias!r} -> {target!r}")
+        end_uses[alias] = end_uses[target]
     return end_uses
 
 

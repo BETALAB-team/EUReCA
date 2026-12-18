@@ -961,7 +961,14 @@ class City():
                     )
 
                 
-                if self.cityjson.loc[i]['Lower End Use'] != '' and (self.cityjson.loc[i]['Lower End Use'] != self.cityjson.loc[i]['Upper End Use']):
+                lower, upper = bd_data["Lower End Use"], bd_data["Upper End Use"]
+                # Aliases of the same installed profile share one thermal zone.
+                if lower != upper and lower in self.end_uses_dict and (
+                    self.end_uses_dict[lower] is self.end_uses_dict.get(upper)
+                ):
+                    bd_data["End Use"] = lower
+                    upper = lower
+                if lower != "" and lower != upper:
                     tz_list = [building_parts_data["upper End Use"]["tz"], building_parts_data["lower End Use"]["tz"]]
                 else:
                     tz_list = [building_parts_data["single End Use"]["tz"]]

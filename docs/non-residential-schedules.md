@@ -1,12 +1,32 @@
 # Representative non-residential spaces for EUReCA
 
-Proposed mapping for one thermal zone per distinct building use. This document does not change existing workbook lookups, schedules or solver behavior.
+The bundled district uses one thermal zone per distinct use. Set `End Use` to one of the following names. For a mixed building, set `Lower End Use` and `Upper End Use` to the ground-floor and remaining-floor uses. An alias and its canonical name refer to the same zone.
+
+| Use | Legacy alias | Annex D | Conditioning hours (local time, end exclusive) |
+|---|---|---|---|
+| office | services | Of-1 | Mon-Fri 07:00-21:00 |
+| school | | Ed-1 | Teaching weekdays 08:00-16:00 |
+| university | | Ed-5 | Teaching weekdays 08:00-18:00 |
+| retail | shop | Sh-2 | Daily 09:00-22:00 |
+| restaurant | food | Rs-1 | Daily 10:00-23:00 |
+| hotel | | Ht-1 | Daily 19:00-10:00 across midnight |
+| hospital | medical | Hp-1 | Continuous |
+| clinic | | Hp-8 | Mon-Fri 08:00-18:00, Sat 08:00-16:00 |
+
+## Selecting and adapting profiles
+
+[Schedules_total.iso18523.json](../examples/district/inputs/Schedules_total.iso18523.json) selects the [Python profiles](../eureca/city/iso18523.py). The adjacent JSON takes precedence over daily worksheet values only for listed names and aliases. Copy both files to retain these profiles. A workbook without its matching `<stem>.iso18523.json` uses its own sheets, including custom schedules. To restore an individual worksheet, remove its name from the alias map or remove the profile and all its aliases. Residential and other unlisted uses keep their workbook settings.
+
+* The reference year sets weekdays. Workbook holidays use the Sunday pattern. The editable inclusive breaks approximate the longer closures in Annex B calendars B and C. Local holidays and annual operating days can differ from the ISO example year.
+* EUReCA applies simultaneous use to active gains and ventilation, retaining the minimum equipment load as standby. The occupied portion sets the whole zone to 22 C heating and 26 C cooling during the respective simulation seasons. Off hours disable conditioning. Infiltration remains 0.3 air changes per hour. AHU supply assumptions follow the district example. System settings come from GeneralData under the profile name, its legacy alias or the configured template, in that order.
+* Daily hot water is distributed in proportion to hourly occupant gains and scaled by peak daily simultaneous use. Per-person references use design density. School includes lunch. Restaurant and clinic use area directly. Check the restaurant value of 48 L/(m2 day) before applying it to an entire building. The ward assumes 0.1 beds/m2 of modeled area, adjustable with `beds_per_m2`. Use `clinic` explicitly for outpatient care.
+* These are representative examples. Validate local lighting power, actual hotel occupancy, restaurant kitchen loads, ward bed count and academic calendars before calibration.
 
 ## How to read the mapping
 
 [ISO 18523-1:2016](https://www.iso.org/obp/ui/#iso:std:iso:18523:-1:ed-1:v1:en), Table 9 and clauses 6.2–6.3, identifies principal functions and asks users to check compatibility when simplifying spaces. Annex C identifies spaces. Annex D gives example daily profiles. The letters below point to Annex B example calendars. Page numbers are printed ISO pages in BS ISO 18523-1:2016.
 
-The choices below are EUReCA proposals. The annexes are informative. A calendar letter alone does not determine opening hours. For example, both a continuously occupied ward and a daytime consultation room use A. Apply each space's own daily patterns and adapt holidays and closures to the project location. Annex D.1 describes 2011–2012 source data and cautions that the lighting assumptions predate widespread LED use.
+Selections beyond the eight installed profiles remain proposals. The annexes are informative. A calendar letter alone does not determine opening hours. For example, both a continuously occupied ward and a daytime consultation room use A. Apply each space's own daily patterns and adapt holidays and closures to the project location. Annex D.1 describes 2011–2012 source data and cautions that the lighting assumptions predate widespread LED use.
 
 ## Current workbook labels
 
@@ -25,9 +45,9 @@ The first column covers every non-residential sheet in [Schedules_total.xlsx](..
 | worship | Main assembly space | Re-1 | F | 198 | Adapt to service days, event hours and intermittent heating. |
 | industrial | Production area | — | — | — | No general manufacturing match. Keep explicit shift, process, ventilation and equipment inputs. |
 
-## Additional uses to expose
+## Additional uses and alternatives
 
-These are proposed identifiers, not currently installed workbook sheets. Separate names allow users to specify the actual function without adding a zone for every room.
+Only the names in the first table are enabled as ISO presets. Separate names allow users to specify the actual function without adding a zone for every room.
 
 | Proposed use | Space or source | ISO code | Calendar | Annex D page | Qualification |
 |---|---|---|---|---:|---|
@@ -60,5 +80,5 @@ No dedicated nursery, elderly-care or heated warehouse profile was identified in
 2. Keep occupancy, lighting, equipment, ventilation, HVAC availability and DHW as distinct channels. Convert ratios to absolute intensities exactly once. Total and sensible occupant gains must not be added together.
 3. For support rooms within a use, sum each hour's power over rooms and divide by the conditioned use area. Apply the same conservation check to airflow and water volume using their own units. Do not average thermostat setpoints. Where occupied periods or control requirements conflict, flag the approximation.
 4. Distinguish conditioned outdoor air from exhaust in unconditioned spaces. Convert ventilation in m³/(h·m²) to m³/(s·m²) by dividing by 3,600. Convert daily litres per person using the applicable population and a normalized draw profile before supplying L/(m²·h).
-5. Preserve separate school and university closures. The current workbook loader shares holiday indices and uses Sunday for holidays. Reproducing all Annex B calendars needs a per-use calendar or an equivalent annual input.
+5. Preserve separate school and university closures. Keep local holidays in the workbook and term breaks in the JSON file.
 6. Validate the first release against area-weighted annual gains, water volumes, occupied hours and weekend operation. Test the existing services, school, university and shop labels for distinct behavior. Compare restaurant and medical DHW against local data before replacing defaults.
