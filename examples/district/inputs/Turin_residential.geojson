@@ -1,0 +1,258 @@
+{
+  "type": "FeatureCollection",
+  "name": "Turin residential benchmark - synthetic footprints",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:EPSG::32632"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": 1,
+        "Name": "SFH01",
+        "End Use": "residential",
+        "Height": 6.899094,
+        "Floors": 2,
+        "Envelope": "Before 1930",
+        "Heating System": "Traditional Gas Boiler, Centralized, Low Temp Radiator",
+        "Cooling System": "A-A split",
+        "Solar Technologies": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              396200,
+              4990000
+            ],
+            [
+              396200,
+              4990009.6625
+            ],
+            [
+              396208,
+              4990009.6625
+            ],
+            [
+              396208,
+              4990000
+            ],
+            [
+              396200,
+              4990000
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": 2,
+        "Name": "SFH03",
+        "End Use": "residential",
+        "Height": 6.904401,
+        "Floors": 2,
+        "Envelope": "1930-1945",
+        "Heating System": "Traditional Gas Boiler, Centralized, Low Temp Radiator",
+        "Cooling System": "A-A split",
+        "Solar Technologies": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              396400,
+              4990000
+            ],
+            [
+              396400,
+              4990009.414286
+            ],
+            [
+              396407,
+              4990009.414286
+            ],
+            [
+              396407,
+              4990000
+            ],
+            [
+              396400,
+              4990000
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": 3,
+        "Name": "MFH04",
+        "End Use": "residential",
+        "Height": 9.600499,
+        "Floors": 3,
+        "Envelope": "1945-1960",
+        "Heating System": "Traditional Gas Boiler, Centralized, Low Temp Radiator",
+        "Cooling System": "A-A split",
+        "Solar Technologies": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              396600,
+              4990000
+            ],
+            [
+              396600,
+              4990026.7
+            ],
+            [
+              396612,
+              4990026.7
+            ],
+            [
+              396612,
+              4990000
+            ],
+            [
+              396600,
+              4990000
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": 4,
+        "Name": "AB05",
+        "End Use": "residential",
+        "Height": 26.348409,
+        "Floors": 8,
+        "Envelope": "1961-1970",
+        "Heating System": "Traditional Gas Boiler, Centralized, Low Temp Radiator",
+        "Cooling System": "A-A split",
+        "Solar Technologies": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              396800,
+              4990000
+            ],
+            [
+              396800,
+              4990025.585714
+            ],
+            [
+              396814,
+              4990025.585714
+            ],
+            [
+              396814,
+              4990000
+            ],
+            [
+              396800,
+              4990000
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": 5,
+        "Name": "AB06",
+        "End Use": "residential",
+        "Height": 18.450909,
+        "Floors": 6,
+        "Envelope": "1981-1990",
+        "Heating System": "Traditional Gas Boiler, Centralized, Low Temp Radiator",
+        "Cooling System": "A-A split",
+        "Solar Technologies": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              397000,
+              4990000
+            ],
+            [
+              397000,
+              4990045.833333
+            ],
+            [
+              397015,
+              4990045.833333
+            ],
+            [
+              397015,
+              4990000
+            ],
+            [
+              397000,
+              4990000
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": 6,
+        "Name": "AB07",
+        "End Use": "residential",
+        "Height": 18.2017,
+        "Floors": 6,
+        "Envelope": "1991-2000",
+        "Heating System": "Traditional Gas Boiler, Centralized, Low Temp Radiator",
+        "Cooling System": "A-A split",
+        "Solar Technologies": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              397200,
+              4990000
+            ],
+            [
+              397200,
+              4990036.304667
+            ],
+            [
+              397215,
+              4990036.304667
+            ],
+            [
+              397215,
+              4990000
+            ],
+            [
+              397200,
+              4990000
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
