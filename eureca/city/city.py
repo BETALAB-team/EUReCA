@@ -746,6 +746,14 @@ class City():
             self.cityjson.loc[i,"new_id"] = id
             self.json_buildings[id] = self.cityjson.loc[i].to_dict()
             bd_data = self.json_buildings[id]
+            ratio = bd_data.get("WindowToWallRatio")
+            ratio = 0.125 if pd.isna(ratio) else float(ratio)
+            facade = bd_data.get("FacadeAreaCoeff")
+            facade = 1.0 if pd.isna(facade) else float(facade)
+            if not np.isfinite(facade) or facade <= 0:
+                raise ValueError(f"{id}: FacadeAreaCoeff must be finite and positive")
+            if not 0 <= ratio <= 0.999:
+                raise ValueError(f"{id}: WindowToWallRatio must be between 0 and 0.999")
             try:
                 n_floors = int(self.cityjson.loc[i]['Floors'])
             except ValueError:
@@ -890,10 +898,10 @@ class City():
                         if surface.surface_type in ["GroundFloor","Roof"]:
                             surface.reduce_area(area_of_int_rings)
 
-                        # TODO: Update wwr calculation
-
                         if surface.surface_type == "ExtWall":
-                            surface._wwr = 0.125
+                            surface._wwr = ratio
+                            if facade != 1.0:
+                                surface.apply_ext_surf_coeff(facade)
 
                         if bd_data["Simulate"]:
                             if surface.surface_type in ["GroundFloor","ExtWall", "Roof"]:

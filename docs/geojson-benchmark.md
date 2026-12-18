@@ -4,6 +4,8 @@
 
 See also the [effective air volume](geojson-air-volume.md) and [envelope and heated area](geojson-fabric-area.md) sensitivities for both models.
 
+The [component comparison](geojson-components.md) separates wall U, exposed area, roof, ground floor and glazing ratio.
+
 ## Annual heating
 
 The reference is the original-state useful heating need in [Politecnico di Torino, Table 33, page 89](https://episcope.eu/fileadmin/tabula/public/docs/scientific/IT_TABULA_ScientificReport_POLITO.pdf#page=89). These are modeled examples, not metered consumption. Sum positive hourly zone sensible loads in kW over 8,760 one-hour steps. This excludes boiler losses, DHW and electricity. Compare the total to published net area times published heating intensity. One example of each type forms the aggregate.

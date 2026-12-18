@@ -111,6 +111,20 @@ def test_cityjson_cube_matches_geojson(tmp_path, monkeypatch):
     np.testing.assert_allclose([s._area for s in heated._surface_list],
                                [s._area for s in zone._surface_list])
 
+    geojson["features"][0]["properties"].update(WindowToWallRatio=.25, FacadeAreaCoeff=.8)
+    facade = load_city("facade.geojson", geojson)
+    facade.initializer()
+    changed, = facade.buildings_objects["1"]._thermal_zones_list
+    assert changed._volume == pytest.approx(heated._volume)
+    assert changed._net_floor_area == pytest.approx(heated._net_floor_area)
+    for old, new in zip(heated._surface_list, changed._surface_list):
+        if old.surface_type == "ExtWall":
+            assert old._wwr == pytest.approx(.125)
+            assert new._area == pytest.approx(.8 * old._area)
+            assert new._glazed_area == pytest.approx(.25 * new._area)
+        else:
+            assert new._area == pytest.approx(old._area)
+
 
 @pytest.mark.parametrize("filename", ["Example_District.geojson", "Example_District - Copia.geojson"])
 def test_solar_scenario_preserves_input_column_spelling(tmp_path, monkeypatch, filename):

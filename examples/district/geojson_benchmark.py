@@ -64,10 +64,20 @@ def schedule_input(case, out, *, flow_only=False):
     return target
 
 
+def exposed(name):
+    """Return outdoor opaque wall area, mean U and glazing, excluding buffered walls."""
+    from tabula_it import REF
+
+    ref = REF[name]
+    walls = ref.walls if ref.units == 1 else ref.walls[:-1]
+    area = sum(w[0] for w in walls)
+    return area, sum(w[0] * w[1] for w in walls) / area, sum(ref.windows)
+
+
 def geojson_input(air_volume, out, sensitivity):
     """Set optional volume and floor area properties before City reads the file."""
     original = INPUTS / "Turin_residential.geojson"
-    if air_volume in ("gross", "flow_only") and sensitivity not in ("area", "both"):
+    if air_volume in ("gross", "flow_only") and sensitivity not in ("area", "both", "facade", "opaque", "wwr"):
         return original
     from shapely.geometry import shape
 
@@ -76,7 +86,19 @@ def geojson_input(air_volume, out, sensitivity):
         props = feature["properties"]
         if sensitivity in ("area", "both"):
             props["NetFloorArea"] = REFERENCE[props["Name"]][0]
-        gross = shape(feature["geometry"]).area * props["Height"]
+        polygon = shape(feature["geometry"])
+        gross = polygon.area * props["Height"]
+        if sensitivity in ("facade", "opaque", "wwr"):
+            wall, _, glass = exposed(props["Name"])
+            facade = polygon.length * props["Height"]
+            if sensitivity == "wwr":
+                props["WindowToWallRatio"] = glass / (wall + glass)
+            elif sensitivity == "facade":
+                props["FacadeAreaCoeff"] = (wall + glass) / facade
+            else:
+                fixed_glass = facade * .125
+                props["FacadeAreaCoeff"] = (wall + fixed_glass) / facade
+                props["WindowToWallRatio"] = fixed_glass / (wall + fixed_glass)
         if air_volume == "height27":
             props["VolCoeff"] = 2.7 * REFERENCE[props["Name"]][0] / gross
         elif air_volume == "net70":
@@ -86,8 +108,28 @@ def geojson_input(air_volume, out, sensitivity):
     return target
 
 
-def transmission_input(out, baseline):
-    """Match reconstructed whole-building W/K using only opaque layer resistance."""
+PARTS = {"wall_u": "ExtWall", "roof": "Roof", "ground": "GroundFloor"}
+
+
+def component_u(feature, case):
+    """Effective U on unchanged GeoJSON surfaces, without thermal bridges."""
+    from shapely.geometry import shape
+    from tabula_it import REF
+
+    name = feature["properties"]["Name"]
+    ref = REF[name]
+    if case == "wall_u":
+        return exposed(name)[1]
+    footprint = shape(feature["geometry"]).area
+    if case == "roof":
+        area, u = ref.top
+        resistance = 0 if ref.units == 1 else .3
+        return area / (1 / u + resistance) / footprint
+    return sum(a * b / (1 / u + r) for a, u, b, r in ref.bottom) / footprint
+
+
+def transmission_input(out, baseline, sensitivity):
+    """Match one component or whole-building W/K using only opaque layer resistance."""
     from eureca.city.envelope_types import load_envelopes
 
     book = INPUTS / "Materials.xlsx"
@@ -95,19 +137,25 @@ def transmission_input(out, baseline):
     sheets = pd.read_excel(book, sheet_name=None, index_col=0)
     materials = sheets["Materials"]
     assemblies = sheets["Constructions"]
-    measured = pd.read_csv(baseline, index_col="name")
-    targets = pd.read_csv(INPUTS.parents[2] / "docs" / "tabula-reproduction.csv")
-    targets = targets.query("model == '1C' and stage == 'bridges'").set_index("type").ua
+    if sensitivity not in PARTS:
+        measured = pd.read_csv(baseline, index_col="name")
+        targets = pd.read_csv(INPUTS.parents[2] / "docs" / "tabula-reproduction.csv")
+        targets = targets.query("model == '1C' and stage == 'bridges'").set_index("type").ua
     district = json.loads((INPUTS / "Turin_residential.geojson").read_text())
     for feature in district["features"]:
         props = feature["properties"]
         name, vintage = props["Name"], props["Envelope"]
-        row = measured.loc[name]
-        scale = (targets[name] - row.Window) / (row.ExtWall + row.Roof + row.GroundFloor)
+        if sensitivity not in PARTS:
+            row = measured.loc[name]
+            scale = (targets[name] - row.Window) / (row.ExtWall + row.Roof + row.GroundFloor)
         envelope = envelopes[vintage]
         idx, = sheets["Envelopes"].index[sheets["Envelopes"].name == vintage]
         for kind, construction in (("ExtWall", envelope.external_wall), ("Roof", envelope.roof),
                                    ("GroundFloor", envelope.ground_floor)):
+            if sensitivity in PARTS:
+                if kind != PARTS[sensitivity]:
+                    continue
+                scale = component_u(feature, sensitivity) / construction._u_value
             # The ground multiplier cancels when scaling U. Keep film resistances fixed.
             films = construction._R_si + construction._R_se
             factor = (construction.thermal_resistance / scale - films) / construction.net_thermal_resistance
@@ -150,8 +198,8 @@ def run(model, epw, season, out, air_volume="gross", sensitivity="base", baselin
     from eureca.city.city import City
 
     materials = INPUTS / "Materials.xlsx"
-    if sensitivity in ("ua", "both"):
-        materials = transmission_input(out, baseline_ua)
+    if sensitivity in ("ua", "both") or sensitivity in PARTS:
+        materials = transmission_input(out, baseline_ua, sensitivity)
     city = City(
         city_model=str(geojson_input(air_volume, out, sensitivity)),
         epw_weather_file=str(epw),
@@ -162,14 +210,21 @@ def run(model, epw, season, out, air_volume="gross", sensitivity="base", baselin
     )
     city.simulate(output_type="csv")
     conductance = {}
+    areas = {}
     for building in city.buildings_objects.values():
         zone, = building._thermal_zones_list
         components = dict(ExtWall=0., GroundFloor=0., Roof=0., Window=0.)
+        area = dict.fromkeys(components, 0.)
         for surface in zone._surface_list:
             if surface.surface_type in ("ExtWall", "Roof", "GroundFloor"):
+                area[surface.surface_type] += surface._opaque_area
+                area["Window"] += surface._glazed_area
                 components[surface.surface_type] += surface._opaque_area * surface.construction._u_value
                 components["Window"] += surface._glazed_area * surface.window.u_value
-        conductance[building.name.removeprefix("Bd ")] = components
+        name = building.name.removeprefix("Bd ")
+        conductance[name] = components
+        areas[name] = area
+    pd.DataFrame.from_dict(areas, orient="index").to_csv(out / "areas.csv", index_label="name")
     pd.DataFrame.from_dict(conductance, orient="index").to_csv(out / "ua.csv", index_label="name")
     results = compare(out, model, season)
     if sensitivity != "base":
@@ -189,7 +244,7 @@ if __name__ == "__main__":
     parser.add_argument("--season", choices=["default", "national", "matched"], default="default")
     parser.add_argument("--air-volume", choices=["gross", "net70", "height27", "flow_only"],
                         default="gross", help="Air volume sensitivity. flow_only keeps gross volume at 0.21 ACH")
-    parser.add_argument("--sensitivity", choices=["base", "area", "ua", "both"], default="base")
+    parser.add_argument("--sensitivity", choices=["base", "area", "ua", "both", "facade", "opaque", "wwr", *PARTS], default="base")
     parser.add_argument("--baseline-ua", type=Path, help="ua.csv from the base run")
     args = parser.parse_args()
     if args.sensitivity in ("ua", "both") and args.baseline_ua is None:
