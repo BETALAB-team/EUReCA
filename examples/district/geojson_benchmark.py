@@ -10,7 +10,8 @@ import pandas as pd
 
 INPUTS = Path(__file__).resolve().parent / "inputs"
 # Politecnico di Torino scientific report, Table 33. These values are used
-# only for reporting after simulation. Net heated m2, useful kWh/(m2 year).
+# for reporting. Only the optional height27 case uses net m2 as input.
+# Values are net heated m2 and useful kWh/(m2 year).
 REFERENCE = {
     "SFH01": (139, 335), "SFH03": (116, 335), "MFH04": (827, 170),
     "AB05": (2450, 134), "AB06": (3506, 67.6), "AB07": (2879, 62.9),
@@ -41,7 +42,7 @@ def compare(out, model, season):
     return pd.DataFrame(results)
 
 
-def schedule_input(case, out):
+def schedule_input(case, out, *, flow_only=False):
     """Use a separate ordinary workbook for the reference air-exchange case."""
     book = INPUTS / "Schedules_total.xlsx"
     if case != "matched":
@@ -55,7 +56,7 @@ def schedule_input(case, out):
         cell = sheet.cell(row, column)
         if cell.value != 1:
             raise ValueError(f"Unexpected baseline air exchange at {cell.coordinate}")
-        cell.value = .3
+        cell.value = .21 if flow_only else .3
     target = out / book.name
     wb.save(target)
     for suffix in (".iso18523.json", ".residential.json"):
@@ -63,7 +64,27 @@ def schedule_input(case, out):
     return target
 
 
-def run(model, epw, season, out):
+def geojson_input(air_volume, out):
+    """Change only the supported VolCoeff property before City reads the file."""
+    original = INPUTS / "Turin_residential.geojson"
+    if air_volume in ("gross", "flow_only"):
+        return original
+    from shapely.geometry import shape
+
+    district = json.loads(original.read_text())
+    for feature in district["features"]:
+        props = feature["properties"]
+        gross = shape(feature["geometry"]).area * props["Height"]
+        if air_volume == "height27":
+            props["VolCoeff"] = 2.7 * REFERENCE[props["Name"]][0] / gross
+        else:
+            props["VolCoeff"] = .70
+    target = out / original.name
+    target.write_text(json.dumps(district, indent=2))
+    return target
+
+
+def run(model, epw, season, out, air_volume="gross"):
     from eureca_building.config import load_config
 
     config = json.loads((INPUTS / "Example_District_Config.json").read_text())
@@ -78,15 +99,19 @@ def run(model, epw, season, out):
     from eureca.city.city import City
 
     city = City(
-        city_model=str(INPUTS / "Turin_residential.geojson"),
+        city_model=str(geojson_input(air_volume, out)),
         epw_weather_file=str(epw),
-        end_uses_types_file=str(schedule_input(season, out)),
+        end_uses_types_file=str(schedule_input(season, out, flow_only=air_volume == "flow_only")),
         envelope_types_file=str(INPUTS / "Materials.xlsx"),
         systems_templates_file=str(INPUTS / "systems.xlsx"),
         shading_calculation=True, building_model=model, output_folder=str(out),
     )
     city.simulate(output_type="csv")
     results = compare(out, model, season)
+    if air_volume != "gross":
+        results["air_volume"] = air_volume
+        results["ach"] = .21 if air_volume == "flow_only" else (.3 if season == "matched" else 1.)
+        results["flow_m3_h"] = results.volume_m3 * results.ach
     results.to_csv(out / "geojson_benchmark.csv", index=False, float_format="%.4f")
     print(results.round(2).to_string(index=False))
 
@@ -96,7 +121,11 @@ if __name__ == "__main__":
     parser.add_argument("model", choices=["1C", "2C"])
     parser.add_argument("epw", type=Path, help="Turin-Caselle IGDG weather file")
     parser.add_argument("--season", choices=["default", "national", "matched"], default="default")
+    parser.add_argument("--air-volume", choices=["gross", "net70", "height27", "flow_only"],
+                        default="gross", help="Air volume sensitivity. flow_only keeps gross volume at 0.21 ACH")
     args = parser.parse_args()
+    if args.air_volume == "flow_only" and args.season != "matched":
+        parser.error("flow_only requires --season matched")
     output = Path(tempfile.mkdtemp(prefix=f"geojson_{args.model}_{args.season}_"))
     print(output, flush=True)
-    run(args.model, args.epw.resolve(), args.season, output)
+    run(args.model, args.epw.resolve(), args.season, output, args.air_volume)

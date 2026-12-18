@@ -2,6 +2,8 @@
 
 [Six standalone GeoJSON buildings](../examples/district/inputs/Turin_residential.geojson) go through [City.simulate](../examples/district/geojson_benchmark.py) without any edits to the buildings or zones after import. Only exported building summaries and hourly CSV files are used for comparison. No reference-specific surfaces, windows, unit counts, gains, stairwells or thermal bridge corrections are injected. [All 36 building-year results](geojson-benchmark.csv) include both area conventions, total heating and cooling and the reported dwelling counts.
 
+See also the [effective air volume sensitivity](geojson-air-volume.md) for both models.
+
 ## Annual heating
 
 The reference is the original-state useful heating need in [Politecnico di Torino, Table 33, page 89](https://episcope.eu/fileadmin/tabula/public/docs/scientific/IT_TABULA_ScientificReport_POLITO.pdf#page=89). These are modeled examples, not metered consumption. Sum positive hourly zone sensible loads in kW over 8,760 one-hour steps. This excludes boiler losses, DHW and electricity. Compare the total to published net area times published heating intensity. One example of each type forms the aggregate.
