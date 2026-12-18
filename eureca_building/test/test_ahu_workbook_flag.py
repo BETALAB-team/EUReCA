@@ -61,7 +61,7 @@ def flag_workbook(tmp_path_factory):
 @pytest.fixture(scope="module")
 def loaded_flags(flag_workbook):
     config = SimpleNamespace(
-        ts_per_hour=1, number_of_time_steps_year=8760,
+        simulation_reference_year=2023, ts_per_hour=1, number_of_time_steps_year=8760,
         heating_season_end_time_step=1000, cooling_season_start_time_step=3000,
         cooling_season_end_time_step=6500, heating_season_start_time_step=7500,
     )

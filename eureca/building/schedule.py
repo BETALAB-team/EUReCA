@@ -191,12 +191,12 @@ Number of time steps: {CONFIG.number_of_time_steps_year}
                 f"Schedule {name}, holidays is not a tuple: holidays = {holidays}"
             )
         for day in holidays:
-            if not isinstance(day, int) or day > 364:
+            if not isinstance(day, int) or not 0 <= day <= 364:
                 raise TypeError(
-                    f"Schedule {name}, holidays list must contain only int less from 0 to 364: holidays = {holidays}"
+                    f"Schedule {name}, holidays list must contain only integers from 0 to 364: holidays = {holidays}"
                 )
 
-        if not isinstance(starting_day, int) or starting_day > 6:
+        if not isinstance(starting_day, int) or not 0 <= starting_day <= 6:
             raise TypeError(
                 f"Schedule {name}, starting day must be an int between 0 and 6: starting day = {starting_day}"
             )
