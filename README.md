@@ -37,7 +37,7 @@ From a local checkout, install the optional compiler with `python -m pip install
 Use a Python version supported by Numba. The benchmark was tested with Python 3.12 and Numba 0.61.2.
 
 `Building.simulate(weather)` automatically uses the compiled solver for complete
-8,760-hour 1C and 2C runs with constant infiltration and mechanical airflow per
+8,760-hour 1C and 2C runs with prescribed hourly infiltration and mechanical airflow per
 zone, a standard air handling unit without humidity control, no natural
 ventilation, and parameter-based or EN 15316 heating and cooling. Zone humidity
 setpoints, solar thermal, PV and battery dispatch are included. Other configurations

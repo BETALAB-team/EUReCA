@@ -1,4 +1,4 @@
-"""Optional compiled hourly solver for fixed-flow zones and parametrized systems."""
+"""Optional compiled hourly solver for zones with prescribed airflow and parametrized systems."""
 from copy import copy
 
 import numpy as np
@@ -19,7 +19,7 @@ _temp2 = njit(inline="always")(sb._rhs_2c_temperature_values)
 
 
 def _network(z, model, inf, vent, dt):
-    """Only the prescribed-load matrix depends on flow. All three are constant."""
+    """Build the thermal network for one pair of airflow conductances."""
     sigmas = (z.heating_sigma[model], z.cooling_sigma[model])
     if model == "1C":
         c = sb._Coefficients1C(z.Htr_is, z.Htr_w, z.Htr_ms, z.Htr_em, z.Cm,
@@ -37,6 +37,23 @@ def _network(z, model, inf, vent, dt):
         control = [sb._matrix_2c_temperature(
             sb._Matrix2CTemperatureInputs.from_coefficients(c, *s)) for s in sigmas]
     return c, inf, vent, np.linalg.inv(np.stack([load, *control])), np.asarray(sigmas, float)
+
+
+def _scheduled_network(z, model, inf, vent):
+    """Reuse one network per distinct pair of prescribed mass flows."""
+    cp = air_properties["specific_heat"]
+    if np.all(inf == inf[0]) and np.all(vent == vent[0]):
+        pairs = [(inf[0], vent[0])]
+        index = np.zeros(len(inf), dtype=np.intp)
+    else:
+        pairs, index = np.unique(np.column_stack((inf, vent)), axis=0, return_inverse=True)
+        index = index.reshape(-1)
+    networks = [_network(z, model, i * cp, v * cp, 3600.) for i, v in pairs]
+    # The 1C equations use conductances, while 2C uses their reciprocals.
+    coefficients, _, _, _, sigma = networks[0]
+    thermal_flows = np.array([(n[1], n[2]) for n in networks])
+    inverses = np.stack([n[3] for n in networks])
+    return coefficients, thermal_flows, inverses, sigma, index
 
 
 @njit(inline="always")
@@ -142,15 +159,19 @@ def _supply(mode, target, flow, outdoor, humidity, air, x, params):
 def _compile_zone(is_iso):
     """Specialize on a stable boolean so compiled code is reusable across processes."""
     @njit(cache=True)
-    def _zone(network, state, x, weather, gains, bands, powers, areas, flows,
+    def _zone(networks, state, x, weather, gains, bands, powers, areas, flows,
               ahu, operation, supply_t, supply_x, water, start, loads, outputs):
         outdoor, humidity, pressure = weather
-        inf, vent, mass, dt, latent, cv = flows
+        infiltration, ventilation, mass, dt, latent, cv = flows
+        coefficients, thermal_flows, inverses, sigma, index = networks
         heat, cool, dhw = loads
         ta, operative, radiant, rh, sensible, vapour, preheat, postheat = outputs
         air, outer, inner = state
         for j in range(len(heat)):
             t = j-start
+            inf, vent = infiltration[t], ventilation[t]
+            k = index[t]
+            network = (coefficients, thermal_flows[k, 0], thermal_flows[k, 1], inverses[k], sigma)
             ts, xs, pre, post = _supply(operation[t], supply_t[t], vent, outdoor[t],
                                         humidity[t], air, x, ahu)
             supply_t[t], supply_x[t] = ts, xs
@@ -262,18 +283,17 @@ def run(building, weather, warmup, results):
             areas = z.Aaw_tot, z.Araum_tot
         if (not all(map(_annual_vector, (inf, vent, ts, xs, op, *bands, *gains,
                                          z.domestic_hot_water_demand, a.electric_consumption_W)))
-                or not np.all(inf == inf[0]) or not np.all(vent == vent[0])
+                or not np.isfinite(inf).all() or not np.isfinite(vent).all()
                 or not np.all((op == 0) | (op == 1) | (op == -1))
                 or not ts.flags.writeable or not xs.flags.writeable
                 or any(np.shares_memory(ts, plan[1]) for plan in plans)):
             return False
-        cp = air_properties["specific_heat"]
         try:
-            network = _network(z, model, inf[0]*cp, vent[0]*cp, 3600.)
+            network = _scheduled_network(z, model, inf, vent)
         except np.linalg.LinAlgError:
             # Singular control matrices may never be needed in free-floating zones.
             return False
-        plans.append((network, ts, xs, op, gains, bands, areas, inf[0], vent[0]))
+        plans.append((network, ts, xs, op, gains, bands, areas, inf, vent))
 
     loads = np.zeros((3, 8759+warmup))
     for k, (z, plan) in enumerate(zip(zones, plans)):
