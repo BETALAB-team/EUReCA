@@ -41,7 +41,7 @@ def scenarios(turin):
             yield "control", 24, ach, None
 
 
-def run(model, turin_epw, out):
+def run(model, turin_epw, out, tabula=False, national_season=False):
     from eureca_building.config import load_config
 
     config = json.loads((INPUTS / "Example_District_Config.json").read_text())
@@ -50,6 +50,10 @@ def run(model, turin_epw, out):
         "start date": "01-01 00:00", "final date": "12-31 23:00",
         "Building energy model": model, "time steps per hour": "1",
     })
+    if national_season:
+        config["simulation settings"].update({
+            "heating season start": "10-15 00:00", "heating season end": "04-16 00:00",
+        })
     load_config(config)
     from eureca.city.city import City
 
@@ -57,8 +61,18 @@ def run(model, turin_epw, out):
     template = data["features"][0]
     data["features"] = []
     cases = list(scenarios(turin_epw))
+    if tabula:
+        from tabula_it import REF, apply_reference
+        stages = (["national_season", "no_bridges", "buffered"] if national_season
+                  else ["geometry", "fabric", "bridges", "full"])
+        cases = [(code, 24, .3, None) for code in REF for _ in stages]
+    metadata = {}
     for i, (code, hours, ach, setback) in enumerate(cases, 1):
         area, _, floors, width, envelope = TYPES[code]
+        if tabula:
+            floors = REF[code].floors
+            # Long facades face east/west for these predominantly E/W windows.
+            width = max(width, area / (floors * width))
         length = area / (floors * width)
         x, y = 726000 + i * 100, 5032700
         feature = copy.deepcopy(template)
@@ -86,6 +100,8 @@ def run(model, turin_epw, out):
     base = city.end_uses_dict["residential"]
     winter = base.zone_system["temperature_setpoint"].schedule_lower.schedule == 20
     assert winter.sum() > 4000 and np.all(base.infiltration["infiltration"].schedule.schedule == 1)
+    if national_season:
+        assert winter.sum() == 183 * 24
     hour = np.arange(8760) % 24
     active = {n: np.logical_or.reduce([(hour >= a) & (hour < b) for a, b in spans])
               for n, spans in WINDOWS.items()}
@@ -94,6 +110,9 @@ def run(model, turin_epw, out):
         assert np.isclose(zone._net_floor_area, TYPES[code][0])
         if code.startswith("SFH"):
             zone.number_of_units = 1
+        if tabula:
+            stage = stages[(i-1) % len(stages)]
+            metadata[i] = dict(stage=stage, **apply_reference(zone, code, model, stage))
         use = copy.deepcopy(base)
         use.zone_system["temperature_setpoint"].schedule_lower.schedule[winter & ~active[hours]] = setback or -100
         use.infiltration["infiltration"].schedule.schedule[:] = ach
@@ -111,7 +130,8 @@ def run(model, turin_epw, out):
         if not setback:
             assert (q[winter & ~active[hours]] <= 0).all()
         fixed = df[["Appliances electric consumption [kWh]", "TZ DHW demand [kW]"]].values
-        np.testing.assert_array_equal(controls.setdefault(code, fixed), fixed)
+        if not tabula or metadata[i]["stage"] != "full":
+            np.testing.assert_array_equal(controls.setdefault(code, fixed), fixed)
         rows.append(dict(
             model=model, type=code, area=area, envelope=envelope, hours=hours,
             ach=ach, setback=setback, reference=target, heating=q.clip(min=0).sum()/area,
@@ -120,6 +140,11 @@ def run(model, turin_epw, out):
             wall_U=env.external_wall._u_value, roof_U=env.roof._u_value,
             floor_U=env.ground_floor._u_value, window_U=env.window.u_value,
         ))
+        if tabula:
+            for field in ("wall_U", "roof_U", "floor_U", "window_U", "envelope"):
+                del rows[-1][field]
+            rows[-1].update(metadata[i], heating_days=winter.sum() / 24)
+            rows[-1]["error_pct"] = 100 * (rows[-1]["heating"] / target - 1)
     results = pd.DataFrame(rows).round(3)
     results.to_csv(out / "comparison.csv", index=False)
     print(results.to_string(index=False))
@@ -129,7 +154,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", choices=["1C", "2C"])
     parser.add_argument("--turin-epw", type=Path, help="Run archetypes with this Turin EPW instead of Venice sensitivity")
+    parser.add_argument("--tabula", action="store_true", help="Compare detailed reference surfaces at 0.3 ACH")
+    parser.add_argument("--national-season", action="store_true", help="Run full TABULA cases for 183 heating days")
     args = parser.parse_args()
+    if args.national_season and not args.tabula:
+        parser.error("--national-season requires --tabula")
+    if args.tabula and not args.turin_epw:
+        parser.error("--tabula requires --turin-epw")
     output = Path(tempfile.mkdtemp(prefix=f"residential_{args.model}_"))
     print(output, flush=True)
-    run(args.model, args.turin_epw, output)
+    run(args.model, args.turin_epw, output, args.tabula, args.national_season)

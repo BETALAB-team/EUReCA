@@ -32,6 +32,8 @@ Hard shutoffs raise the peak to 100.35 kW in both models and can prevent immedia
 
 ## Turin comparison
 
+For the subsequent matched-area study and residual errors, see the [detailed TABULA comparison](tabula-reproduction.md).
+
 [All 36 runs](residential-archetypes.csv) use the six original-state areas and heating benchmarks from [Politecnico di Torino, TABULA national energy balances, Italy, Table 48](https://www.episcope.eu/downloads/public/docs/report/TABULA_TR2_D8_NationalEnergyBalances.pdf#page=57). These are calculated useful heating needs, not measured bills. TABULA used Turin UNI 10349 climate, simplified gains, thermal bridges and 0.3/h natural ventilation. The closest air exchange comparison here uses 0.3/h infiltration to represent total outdoor air. It does not measure envelope leakage.
 
 The test uses unshaded rectangles, 3 m per floor, 12.5% window-to-wall ratio, year-specific [district constructions](../examples/district/inputs/Materials.xlsx), one household per detached house and the existing 77 m2 dwelling estimate elsewhere. Proxy geometry, envelope vintage, weather series, thermal bridges and internal gains differ from TABULA. Veneto household electricity assumptions are held fixed across both experiments. All Turin runs maintain 20 C heating availability throughout winter.
