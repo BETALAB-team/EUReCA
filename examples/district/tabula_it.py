@@ -58,7 +58,7 @@ def assembly(name, kind, u, thickness, density, shaded=False):
     return result
 
 
-def apply_reference(zone, code, model, stage):
+def apply_reference(zone, code, model, stage, diagnostic=None):
     """Replace the proxy's thermal areas after extrusion and before load calculation."""
     from eureca.building.physics.window import SimpleWindow
 
@@ -78,6 +78,11 @@ def apply_reference(zone, code, model, stage):
     surfaces = [s for s in zone._surface_list if s.surface_type.startswith("Int")]
     window = SimpleWindow(code, ref.window_u, ref.g, frame_factor=.2,
                           shading_coef_int=1., shading_coef_ext=.8)
+    if diagnostic:
+        from tabula_diagnostics import window_case
+        window_case(window, ref.g, diagnostic)
+    boundary = diagnostic in ("boundary", "combined")
+    buffered_surfaces = []
     by_direction = dict(zip((-90, 0, 90, 180), ref.windows))
     perimeter_area = sum(s._area for s in walls)
     assert len(walls) == 4
@@ -95,7 +100,7 @@ def apply_reference(zone, code, model, stage):
     for j, (area, u, depth, density) in enumerate(ref.walls):
         sheltered = not house and j == len(ref.walls) - 1
         effective = 1 / (1 / u + (.3 if sheltered else 0)) + bridge
-        if sheltered and stage == "buffered":
+        if sheltered and (stage == "buffered" or boundary):
             # Alternative indoor-to-unheated temperature difference, not an extra R.
             effective = .5 * u + bridge
         wall = assembly(f"{code} wall {j+1}", "ExtWall", effective, depth, density, sheltered)
@@ -103,13 +108,21 @@ def apply_reference(zone, code, model, stage):
             azimuth = round(s._azimuth)
             glass = by_direction[180 if azimuth == -180 else azimuth] if j == 0 else 0
             add(s, area * s._area / perimeter_area, glass, wall)
+            if sheltered:
+                buffered_surfaces.append(surfaces[-1])
     if house:
         add(walls[0], 2.4, construction=assembly("Door", "ExtWall", 3 + bridge, .04, 550))
     top_area, top_u = ref.top
     top_u = 1 / (1 / top_u + (0 if house else .3)) + bridge
+    if boundary and not house:
+        top_u = ref.top[1] * (.7 if code == "AB07" else .9) + bridge
     add(roof, top_area, construction=assembly("Upper boundary", "Roof", top_u,
                                              .06 if house else .22, 500 if house else 1250, not house))
+    if not house:
+        buffered_surfaces.append(surfaces[-1])
     for area, u, factor, extra_r in ref.bottom:
+        if boundary:
+            extra_r = 0
         effective = factor / (1 / u + extra_r) + bridge
         add(floor, area, construction=assembly("Lower boundary", "GroundFloor", effective,
                                               .20, 2100 if house else 1250))
@@ -117,6 +130,12 @@ def apply_reference(zone, code, model, stage):
     (zone._ISO13790_params if model == "1C" else zone._VDI6007_params)()
     assert np.isclose(zone.ext_wall_glazed_area, sum(ref.windows))
     assert np.isclose(zone.ext_wall_opaque_area, sum(w[0] for w in ref.walls) + (2.4 if house else 0))
+    if boundary or diagnostic == "sky":
+        # After constructing the RC network, select the non-radiating outdoor
+        # temperature path for opaque sheltered surfaces. Keep their U and mass.
+        for s in buffered_surfaces:
+            assert s._glazed_area == 0 and s.construction.ext_absorptance == 0
+            s.surface_type = "GroundFloor"
     return dict(units=zone.number_of_units, volume=zone._volume, gross_volume=ref.gross_volume,
                 windows=zone.ext_wall_glazed_area, walls=zone.ext_wall_opaque_area,
                 top=zone.ext_roof_area, bottom=sum(f[0] for f in ref.bottom),

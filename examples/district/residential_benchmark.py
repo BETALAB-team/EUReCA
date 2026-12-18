@@ -41,7 +41,7 @@ def scenarios(turin):
             yield "control", 24, ach, None
 
 
-def run(model, turin_epw, out, tabula=False, national_season=False):
+def run(model, turin_epw, out, tabula=False, national_season=False, diagnostics=False):
     from eureca_building.config import load_config
 
     config = json.loads((INPUTS / "Example_District_Config.json").read_text())
@@ -65,6 +65,9 @@ def run(model, turin_epw, out, tabula=False, national_season=False):
         from tabula_it import REF, apply_reference
         stages = (["national_season", "no_bridges", "buffered"] if national_season
                   else ["geometry", "fabric", "bridges", "full"])
+        if diagnostics:
+            from tabula_diagnostics import STAGES, prepare
+            stages = STAGES
         cases = [(code, 24, .3, None) for code in REF for _ in stages]
     metadata = {}
     for i, (code, hours, ach, setback) in enumerate(cases, 1):
@@ -112,10 +115,16 @@ def run(model, turin_epw, out, tabula=False, national_season=False):
             zone.number_of_units = 1
         if tabula:
             stage = stages[(i-1) % len(stages)]
-            metadata[i] = dict(stage=stage, **apply_reference(zone, code, model, stage))
+            surfaces = apply_reference(
+                zone, code, model, "national_season" if diagnostics else stage,
+                diagnostic=stage if diagnostics else None,
+            )
+            metadata[i] = dict(stage=stage, **surfaces)
         use = copy.deepcopy(base)
         use.zone_system["temperature_setpoint"].schedule_lower.schedule[winter & ~active[hours]] = setback or -100
         use.infiltration["infiltration"].schedule.schedule[:] = ach
+        if diagnostics:
+            metadata[i].update(prepare(zone, use, city.weather_file, winter, model, stage))
         city.end_uses_dict[f"case{i}"] = use
     city.simulate(output_type="csv")
 
@@ -146,6 +155,9 @@ def run(model, turin_epw, out, tabula=False, national_season=False):
             rows[-1].update(metadata[i], heating_days=winter.sum() / 24)
             rows[-1]["error_pct"] = 100 * (rows[-1]["heating"] / target - 1)
     results = pd.DataFrame(rows).round(3)
+    if diagnostics:
+        from tabula_diagnostics import check_pairs
+        check_pairs(results)
     results.to_csv(out / "comparison.csv", index=False)
     print(results.to_string(index=False))
 
@@ -156,11 +168,14 @@ if __name__ == "__main__":
     parser.add_argument("--turin-epw", type=Path, help="Run archetypes with this Turin EPW instead of Venice sensitivity")
     parser.add_argument("--tabula", action="store_true", help="Compare detailed reference surfaces at 0.3 ACH")
     parser.add_argument("--national-season", action="store_true", help="Run full TABULA cases for 183 heating days")
+    parser.add_argument("--diagnostics", action="store_true", help="Isolate boundary, solar and internal gain effects")
     args = parser.parse_args()
+    if args.diagnostics and not args.national_season:
+        parser.error("--diagnostics requires --national-season")
     if args.national_season and not args.tabula:
         parser.error("--national-season requires --tabula")
     if args.tabula and not args.turin_epw:
         parser.error("--tabula requires --turin-epw")
     output = Path(tempfile.mkdtemp(prefix=f"residential_{args.model}_"))
     print(output, flush=True)
-    run(args.model, args.turin_epw, output, args.tabula, args.national_season)
+    run(args.model, args.turin_epw, output, args.tabula, args.national_season, args.diagnostics)
