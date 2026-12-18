@@ -331,6 +331,7 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
                  output_type: str = "csv",
                  accelerated: bool = True,
                  return_arrays: bool = False,
+                 *, require_numba: bool = False,
                  ):
         """Simulate a period and collect hourly or subhourly outputs.
 
@@ -353,6 +354,8 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
         return_arrays : bool
             Return metric names mapped to (steps, zones) or (steps, 1) NumPy arrays.
             This skips pandas when no file export is requested.
+        require_numba : bool
+            Raise if the annual Numba solver cannot handle this building.
 
         Returns
         ----------
@@ -385,11 +388,18 @@ Please run thermal zones design_sensible_cooling_load and design_heating_load
                 and "solve_timestep" not in vars(self) and 0 <= preprocessing_ts <= 8760):
             try:
                 from . import _annual
-            except ImportError:
+            except ImportError as exc:
+                if require_numba:
+                    raise RuntimeError("Numba solver unavailable. Install eureca[speed].") from exc
                 _annual = None
             if _annual is not None and _annual.run(self, weather_object, preprocessing_ts, results):
                 use_compiled = True
                 first = t_stop - 1
+        if require_numba and not use_compiled:
+            raise RuntimeError(
+                f"Numba cannot simulate {self.name!r}. Check the full-year hourly calendar "
+                "and system compatibility, or select the Python solver."
+            )
         for t in range(first, t_stop):
             # print(range(t_start - preprocessing_ts, t_stop))
             self.solve_timestep(t, weather_object)

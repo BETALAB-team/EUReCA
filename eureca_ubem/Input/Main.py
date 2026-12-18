@@ -7,18 +7,23 @@ import sys
 from eureca.config import load_config
 
 
-# User settings. Use filenames inside input_folder or absolute paths.
+# Choose one solver for all 1,000 buildings, then press F5.
+solver = "numba"  # "python" or "numba"
+full_year = True
+print_building_files = False  # District summaries are always written.
+
+# Use filenames inside input_folder or absolute paths.
 input_folder = "examples/district/inputs"
 config_path = "Example_District_Config.json"
 weather_file = "ITA_Venezia-Tessera.161050_IGDG.epw"
 schedules_file = "Schedules_total.xlsx"
 materials_file = "Materials.xlsx"
-city_model_file = "Example_District - Copia.geojson"
+city_model_file = "../../../benchmarks/stock-results/synthetic-1000.geojson"
 systems_file = "systems.xlsx"
 output_folder = "output_folder"
 
 building_model = "1C"  # "1C" (ISO 13790) or "2C" (VDI 6007)
-shading_calculation = True
+shading_calculation = False
 shading_backend = "dynamic"
 quasi_steady_state = False
 output_type = "csv"
@@ -28,19 +33,25 @@ def main():
     # Resolve relative folders from the checkout, independent of Spyder's cwd.
     project = Path(__file__).resolve().parents[2]
     inputs = project / input_folder
-    output = project / output_folder
+    if solver not in ("python", "numba"):
+        raise ValueError('Choose solver = "python" or "numba"')
+    output = project / output_folder / solver
     with (inputs / config_path).open(encoding="utf-8") as file:
         settings = json.load(file)
     settings["model"]["Output path"] = str(output)
     settings["simulation settings"]["Building energy model"] = building_model
+    if full_year:
+        settings["simulation settings"].update({
+            "start date": "01-01 00:00", "final date": "12-31 23:00", "time steps per hour": "1",
+        })
     output.mkdir(parents=True, exist_ok=True)
 
     # Load the calendar before importing the modules that use it.
-    config = load_config(settings)
+    load_config(settings)
     from eureca.city.city import City
 
     city = City(
-        city_model=str(inputs / city_model_file),
+        city_model=str((inputs / city_model_file).resolve()),
         epw_weather_file=str(inputs / weather_file),
         end_uses_types_file=str(inputs / schedules_file),
         envelope_types_file=str(inputs / materials_file),
@@ -55,9 +66,12 @@ def main():
         city.simulate_quasi_steady_state()
     else:
         city.simulate(
-            print_single_building_results=config.print_single_building_results,
+            solver=solver,
+            print_single_building_results=print_building_files,
+            retain_building_results=False,
             output_type=output_type,
         )
+    print(f"Results saved in {output}")
     return city
 
 

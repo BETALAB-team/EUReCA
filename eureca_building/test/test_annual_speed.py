@@ -36,3 +36,10 @@ def test_hourly_building_against_timestep_solver(model):
     root = Path(__file__).resolve().parents[2]
     subprocess.run([sys.executable, str(root / "benchmarks/annual_building.py"),
                     model, "--repeat", "2"], check=True, cwd=root)
+
+
+def test_required_numba_rejects_partial_run(configured_building):
+    building, _, calls, weather = configured_building
+    with pytest.raises(RuntimeError, match="Numba cannot simulate"):
+        building.simulate(weather, t_start=0, t_stop=3, preprocessing_ts=0, require_numba=True)
+    assert not calls

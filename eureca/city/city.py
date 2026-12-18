@@ -39,7 +39,8 @@ from eureca.building.occupant.electric_load_italian_distribution import get_ital
 def _progress(items, label):
     """Show completed items in terminals and Spyder, keeping redirected logs quiet."""
     stream = sys.stdout
-    if not (getattr(stream, "isatty", lambda: False)() or type(stream).__module__.startswith("ipykernel.")):
+    interactive = type(stream).__module__.startswith(("ipykernel.", "spyder_kernels."))
+    if not (interactive or getattr(stream, "isatty", lambda: False)()):
         yield from items
         return
 
@@ -826,14 +827,27 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
 
     def simulate(self, print_single_building_results=CONFIG.print_single_building_results,
                  output_type=CONFIG.output_file_format, *, export_csv=True,
-                 export_geojson=True, retain_building_results=None, archive_dir=None):
+                 export_geojson=True, retain_building_results=None, archive_dir=None,
+                 solver="auto"):
         """Simulate the district and optionally write summaries and building files.
+
+        Select "python" for the timestep solver or "numba" to require the
+        compiled annual solver for every building. The default "auto" allows
+        each building to fall back to Python when required.
 
         Set export_csv=False to defer all CSVs. When individual files are
         disabled, compressed building results are retained by default until the
         next run or release_building_results(). Set retain_building_results=False
         for summaries only. An explicit archive_dir persists beyond this process.
         """
+        if solver not in ("auto", "python", "numba"):
+            raise ValueError("solver must be 'auto', 'python' or 'numba'")
+        options = {}
+        if solver == "python":
+            options["accelerated"] = False
+        elif solver == "numba":
+            options["require_numba"] = True
+        label = "Building simulation" if solver == "auto" else f"Simulation ({solver})"
         write_buildings = print_single_building_results and (export_csv or output_type != "csv")
         if retain_building_results is None:
             retain_building_results = not write_buildings or not export_csv or archive_dir is not None
@@ -843,13 +857,13 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         try:
             self.loads_calculation(region="Veneto")
             district = DistrictResults(CONFIG)
-            for key in _progress(self.buildings_info, "Building simulation"):
+            for key in _progress(self.buildings_info, label):
                 building = self.buildings_objects[key]
                 if write_buildings:
                     frame = building.simulate(self.weather_file, output_folder=self.output_folder,
-                                              output_type=output_type)
+                                              output_type=output_type, **options)
                 else:
-                    frame = building.simulate(self.weather_file, output_folder=None)
+                    frame = building.simulate(self.weather_file, output_folder=None, **options)
                 matrix = district.add(key, building, frame)
                 if archive is not None:
                     archive.add(key, building.name, frame, matrix)

@@ -87,3 +87,31 @@ def test_district_timestep_loads_sum_all_zones(monkeypatch, tmp_path, zone_order
         actual = pd.read_csv(tmp_path / filename, sep=";", index_col=0, parse_dates=True)
         pd.testing.assert_frame_equal(actual[list(LOAD_FIELDS)], expected,
                                       check_exact=True, check_freq=False)
+
+@pytest.mark.parametrize("solver, options", [
+    ("python", {"accelerated": False}),
+    ("numba", {"require_numba": True}),
+    ("auto", {}),
+])
+@pytest.mark.parametrize("write_files", [False, True])
+def test_one_solver_for_every_building(monkeypatch, tmp_path, solver, options, write_files):
+    from unittest.mock import Mock
+    from eureca.config import CONFIG
+    monkeypatch.setattr(CONFIG, "output_path", str(tmp_path))
+    from eureca.city import city
+
+    results = Mock()
+    results.finish.return_value = (None, None)
+    monkeypatch.setattr(city, "DistrictResults", lambda config: results)
+    buildings = {i: Mock() for i in range(12)}
+    district = SimpleNamespace(
+        buildings_objects=buildings, buildings_info=dict.fromkeys(buildings),
+        output_geojson=None, weather_file=None, output_folder=tmp_path,
+        loads_calculation=lambda **kwargs: None,
+    )
+    city.City.simulate(district, solver=solver, print_single_building_results=write_files,
+                       output_type="parquet", retain_building_results=False,
+                       export_csv=False, export_geojson=False)
+    for building in buildings.values():
+        expected = {"output_folder": tmp_path, "output_type": "parquet"} if write_files else {"output_folder": None}
+        building.simulate.assert_called_once_with(None, **expected, **options)
