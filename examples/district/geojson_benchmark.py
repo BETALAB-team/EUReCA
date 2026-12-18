@@ -74,10 +74,13 @@ def exposed(name):
     return area, sum(w[0] * w[1] for w in walls) / area, sum(ref.windows)
 
 
+BOUNDARIES = ("factor", "soil_raw", "soil", "shallow", "bridges", "stairs", "stairs_r")
+
+
 def geojson_input(air_volume, out, sensitivity):
     """Set optional volume and floor area properties before City reads the file."""
     original = INPUTS / "Turin_residential.geojson"
-    if air_volume in ("gross", "flow_only") and sensitivity not in ("area", "both", "facade", "opaque", "wwr"):
+    if air_volume in ("gross", "flow_only") and sensitivity not in ("area", "both", "facade", "opaque", "wwr", *BOUNDARIES):
         return original
     from shapely.geometry import shape
 
@@ -88,6 +91,26 @@ def geojson_input(air_volume, out, sensitivity):
             props["NetFloorArea"] = REFERENCE[props["Name"]][0]
         polygon = shape(feature["geometry"])
         gross = polygon.area * props["Height"]
+        if sensitivity == "factor":
+            from tabula_it import REF
+
+            bottom = REF[props["Name"]].bottom
+            props["GroundFloorFactor"] = sum(a * b for a, _, b, _ in bottom) / sum(x[0] for x in bottom)
+        if sensitivity == "soil_raw":
+            props["GroundFloorFactor"] = 1.
+        if sensitivity in ("soil", "shallow", "soil_raw"):
+            props["GroundDepth_m"] = .5 if sensitivity == "shallow" else 2.
+        if sensitivity == "bridges":
+            increment = .05 if props["Name"] == "SFH01" else .10
+            opaque = polygon.length * props["Height"] * .875 + 2 * polygon.area
+            props["AdditionalHeatLoss_W_K"] = increment * opaque
+        if sensitivity in ("stairs", "stairs_r"):
+            from tabula_it import REF
+
+            ref = REF[props["Name"]]
+            if ref.units > 1:
+                area, u, *_ = ref.walls[-1]
+                props["AdditionalHeatLoss_W_K"] = area * (.5 * u if sensitivity == "stairs" else 1 / (1 / u + .3))
         if sensitivity in ("facade", "opaque", "wwr"):
             wall, _, glass = exposed(props["Name"])
             facade = polygon.length * props["Height"]
@@ -222,6 +245,8 @@ def run(model, epw, season, out, air_volume="gross", sensitivity="base", baselin
                 components[surface.surface_type] += surface._opaque_area * surface.construction._u_value
                 components["Window"] += surface._glazed_area * surface.window.u_value
         name = building.name.removeprefix("Bd ")
+        if sensitivity in BOUNDARIES:
+            components["Extra_W_K"] = zone.extra_heat_loss
         conductance[name] = components
         areas[name] = area
     pd.DataFrame.from_dict(areas, orient="index").to_csv(out / "areas.csv", index_label="name")
@@ -244,7 +269,7 @@ if __name__ == "__main__":
     parser.add_argument("--season", choices=["default", "national", "matched"], default="default")
     parser.add_argument("--air-volume", choices=["gross", "net70", "height27", "flow_only"],
                         default="gross", help="Air volume sensitivity. flow_only keeps gross volume at 0.21 ACH")
-    parser.add_argument("--sensitivity", choices=["base", "area", "ua", "both", "facade", "opaque", "wwr", *PARTS], default="base")
+    parser.add_argument("--sensitivity", choices=["base", "area", "ua", "both", "facade", "opaque", "wwr", *PARTS, *BOUNDARIES], default="base")
     parser.add_argument("--baseline-ua", type=Path, help="ua.csv from the base run")
     args = parser.parse_args()
     if args.sensitivity in ("ua", "both") and args.baseline_ua is None:

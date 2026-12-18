@@ -39,6 +39,20 @@ from eureca.building.occupant.electric_load_italian_distribution import get_ital
 #%% ---------------------------------------------------------------------------------------------------
 #%% City class
 
+def _soil_temperature(path, depth, time_index):
+    """Expand one EPW ground temperature record to the weather time grid."""
+    with open(path, encoding="latin1") as stream:
+        fields = next((line.strip().split(",") for line in stream
+                       if line.startswith("GROUND TEMPERATURES,")), None)
+    if fields and np.isfinite(depth) and depth > 0:
+        for i in range(2, 2 + 16 * int(fields[1]), 16):
+            if float(fields[i]) == depth:
+                monthly = np.asarray(fields[i + 4:i + 16], dtype=float)
+                if monthly.size == 12 and np.isfinite(monthly).all() and (abs(monthly) < 100).all():
+                    return monthly[time_index.month - 1]
+    raise ValueError(f"No valid EPW ground temperatures at {depth} m")
+
+
 class City():
     '''This class manages the city simulation via json input file: geojson or cityjson
     '''
@@ -746,6 +760,13 @@ class City():
             self.cityjson.loc[i,"new_id"] = id
             self.json_buildings[id] = self.cityjson.loc[i].to_dict()
             bd_data = self.json_buildings[id]
+            extra = bd_data.get("AdditionalHeatLoss_W_K")
+            extra = 0. if pd.isna(extra) else float(extra)
+            if not np.isfinite(extra) or extra < 0:
+                raise ValueError(f"{id}: AdditionalHeatLoss_W_K must be finite and nonnegative")
+            depth = bd_data.get("GroundDepth_m")
+            soil = None if pd.isna(depth) else _soil_temperature(
+                self.weather_file_path, float(depth), self.weather_file.hourly_data["time_index"])
             ratio = bd_data.get("WindowToWallRatio")
             ratio = 0.125 if pd.isna(ratio) else float(ratio)
             facade = bd_data.get("FacadeAreaCoeff")
@@ -875,6 +896,15 @@ class City():
                 # Creation of surfaces
                 if bd_data["Simulate"]:
                     envelope = self.envelopes_dict[bd_data['Envelope']]  # Age-class of the building
+                    ground = envelope.ground_floor
+                    factor = bd_data.get("GroundFloorFactor")
+                    if not pd.isna(factor):
+                        factor = float(factor)
+                        if not 0 < factor <= 1:
+                            raise ValueError(f"{id}: GroundFloorFactor must be in (0, 1]")
+                        # Replace the standard ground reduction without changing layers.
+                        ground = copy.copy(ground)
+                        ground._u_value = factor / ground.thermal_resistance
 
                 maximum_footprint_area = 0.
                 for part_k, part_v in building_parts_data.items():
@@ -909,7 +939,7 @@ class City():
                             surface.construction = {
                                 "ExtWall": envelope.external_wall,
                                 "Roof": envelope.roof,
-                                "GroundFloor": envelope.ground_floor,
+                                "GroundFloor": ground,
                             }[surface.surface_type]
 
                             surface.window = envelope.window
@@ -979,8 +1009,10 @@ class City():
                         volume=maximum_footprint_area * part_v["number of floors"] * floor_height * bd_data["VolCoeff"],
                         number_of_units=n_units, # 77 average flor area of an appartment according to ISTAT
                     )
+                    zone = part_v["tz"]
+                    zone.extra_heat_loss = extra * part_v["number of floors"] / n_floors
+                    zone.ground_temperature = soil
 
-                
                 lower, upper = bd_data["Lower End Use"], bd_data["Upper End Use"]
                 # Aliases of the same installed profile share one thermal zone.
                 if lower != upper and lower in self.end_uses_dict and (
