@@ -4,6 +4,8 @@ import math
 import os
 import json
 import concurrent.futures
+import sys
+from time import monotonic
 # import psutil
 
 import pickle as pickle
@@ -33,6 +35,32 @@ from eureca.city.end_uses import load_schedules
 from eureca.city.envelope_types import load_envelopes
 from eureca.city.systems_templates import load_system_templates
 from eureca.building.occupant.electric_load_italian_distribution import get_italian_random_el_loads
+
+def _progress(items, label):
+    """Show completed items in terminals and Spyder, keeping redirected logs quiet."""
+    stream = sys.stdout
+    if not (getattr(stream, "isatty", lambda: False)() or type(stream).__module__.startswith("ipykernel.")):
+        yield from items
+        return
+
+    total = len(items)
+
+    def draw(done):
+        filled = 40 * done // max(total, 1)
+        bar = "#" * filled + "-" * (40 - filled)
+        print(f"\r{label} [{bar}] {done}/{total}", end="", file=stream, flush=True)
+
+    draw(0)
+    refresh = monotonic()
+    try:
+        for done, item in enumerate(items, 1):
+            yield item
+            if done == total or monotonic() >= refresh:
+                draw(done)
+                refresh = monotonic() + 0.08
+    finally:
+        print(file=stream, flush=True)
+
 
 #%% ---------------------------------------------------------------------------------------------------
 #%% City class
@@ -192,7 +220,7 @@ class City():
         self.buildings_info = {}
 
         self._select_shading(len(self.json_buildings))
-        for bd_key, bd_data in self.json_buildings.items():
+        for bd_key, bd_data in _progress(self.json_buildings.items(), "Building geometry"):
             # Setting the attributes of the building
             vertices_list = self.cityjson.j['vertices']
 
@@ -317,7 +345,7 @@ class City():
 
         self.geometric_preprocessing()
 
-        for bd_k, bd in self.buildings_objects.items():
+        for bd_k, bd in _progress(self.buildings_objects.items(), "Thermal parameters"):
             thermal_zone = bd._thermal_zones_list[0]
             {
                 "1C": thermal_zone._ISO13790_params,
@@ -399,7 +427,7 @@ class City():
         # Extrusion from the footprint operation
         self.cityjson["new_id"] = self.cityjson["id"].astype(str)
         self._select_shading(self.cityjson["new_id"].nunique())
-        for bd_data in self.cityjson.to_dict("records"):
+        for bd_data in _progress(self.cityjson.to_dict("records"), "Building geometry"):
             id = bd_data["new_id"]
             self.json_buildings[id] = bd_data
             try:
@@ -628,7 +656,7 @@ class City():
         # Geometric preprocessing
         self.geometric_preprocessing()
 
-        for bd_k, bd in self.buildings_objects.items():
+        for bd_k, bd in _progress(self.buildings_objects.items(), "Thermal parameters"):
             for thermal_zone in bd._thermal_zones_list:
                 {
                     "1C": thermal_zone._ISO13790_params,
@@ -657,7 +685,7 @@ class City():
             italian_el_loads.set_index("Index", drop=True, inplace = True)
         
         solar = _SolarInputs()
-        for bd_id, building_info in self.buildings_info.items():
+        for bd_id, building_info in _progress(self.buildings_info.items(), "Loads and systems"):
             # iiii=iiii+1
             building_obj = self.buildings_objects[bd_id]
 
@@ -779,15 +807,10 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         Saves results to a subfolder named 'qss' in the output folder.
         """
         self.loads_calculation(region="Veneto")
-        n_buildings = len(self.buildings_objects)
-        counter = 0
-        for bd_id, building_info in self.buildings_info.items():
-            if counter%100 == 0:
-                print(f"{counter} buildings simulated out of {n_buildings}")
+        for bd_id in _progress(self.buildings_info, "Monthly simulation"):
             self.qss_result=self.buildings_objects[bd_id].simulate_quasi_steady_state(weather_object= self.weather_file,
                           output_folder= os.path.join(self.output_folder,"qss"),
                           output_type= "csv")
-            counter += 1
 
     def make_district_summary(self, district_hourly_results, CONFIG, out_path):
         """Write the district energy and emissions summary to CSV."""
@@ -820,7 +843,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         try:
             self.loads_calculation(region="Veneto")
             district = DistrictResults(CONFIG)
-            for key in self.buildings_info:
+            for key in _progress(self.buildings_info, "Building simulation"):
                 building = self.buildings_objects[key]
                 if write_buildings:
                     frame = building.simulate(self.weather_file, output_folder=self.output_folder,
