@@ -2,7 +2,7 @@
 
 [Six standalone GeoJSON buildings](../examples/district/inputs/Turin_residential.geojson) go through [City.simulate](../examples/district/geojson_benchmark.py) without any edits to the buildings or zones after import. Only exported building summaries and hourly CSV files are used for comparison. No reference-specific surfaces, windows, unit counts, gains, stairwells or thermal bridge corrections are injected. [All 36 building-year results](geojson-benchmark.csv) include both area conventions, total heating and cooling and the reported dwelling counts.
 
-See also the [effective air volume sensitivity](geojson-air-volume.md) for both models.
+See also the [effective air volume](geojson-air-volume.md) and [envelope and heated area](geojson-fabric-area.md) sensitivities for both models.
 
 ## Annual heating
 

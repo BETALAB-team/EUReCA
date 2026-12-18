@@ -10,7 +10,7 @@ import pandas as pd
 
 INPUTS = Path(__file__).resolve().parent / "inputs"
 # Politecnico di Torino scientific report, Table 33. These values are used
-# for reporting. Only the optional height27 case uses net m2 as input.
+# for reporting. The height27 and floor area cases also use net m2 as input.
 # Values are net heated m2 and useful kWh/(m2 year).
 REFERENCE = {
     "SFH01": (139, 335), "SFH03": (116, 335), "MFH04": (827, 170),
@@ -64,27 +64,78 @@ def schedule_input(case, out, *, flow_only=False):
     return target
 
 
-def geojson_input(air_volume, out):
-    """Change only the supported VolCoeff property before City reads the file."""
+def geojson_input(air_volume, out, sensitivity):
+    """Set optional volume and floor area properties before City reads the file."""
     original = INPUTS / "Turin_residential.geojson"
-    if air_volume in ("gross", "flow_only"):
+    if air_volume in ("gross", "flow_only") and sensitivity not in ("area", "both"):
         return original
     from shapely.geometry import shape
 
     district = json.loads(original.read_text())
     for feature in district["features"]:
         props = feature["properties"]
+        if sensitivity in ("area", "both"):
+            props["NetFloorArea"] = REFERENCE[props["Name"]][0]
         gross = shape(feature["geometry"]).area * props["Height"]
         if air_volume == "height27":
             props["VolCoeff"] = 2.7 * REFERENCE[props["Name"]][0] / gross
-        else:
+        elif air_volume == "net70":
             props["VolCoeff"] = .70
     target = out / original.name
     target.write_text(json.dumps(district, indent=2))
     return target
 
 
-def run(model, epw, season, out, air_volume="gross"):
+def transmission_input(out, baseline):
+    """Match reconstructed whole-building W/K using only opaque layer resistance."""
+    from eureca.city.envelope_types import load_envelopes
+
+    book = INPUTS / "Materials.xlsx"
+    envelopes = load_envelopes(str(book))
+    sheets = pd.read_excel(book, sheet_name=None, index_col=0)
+    materials = sheets["Materials"]
+    assemblies = sheets["Constructions"]
+    measured = pd.read_csv(baseline, index_col="name")
+    targets = pd.read_csv(INPUTS.parents[2] / "docs" / "tabula-reproduction.csv")
+    targets = targets.query("model == '1C' and stage == 'bridges'").set_index("type").ua
+    district = json.loads((INPUTS / "Turin_residential.geojson").read_text())
+    for feature in district["features"]:
+        props = feature["properties"]
+        name, vintage = props["Name"], props["Envelope"]
+        row = measured.loc[name]
+        scale = (targets[name] - row.Window) / (row.ExtWall + row.Roof + row.GroundFloor)
+        envelope = envelopes[vintage]
+        idx, = sheets["Envelopes"].index[sheets["Envelopes"].name == vintage]
+        for kind, construction in (("ExtWall", envelope.external_wall), ("Roof", envelope.roof),
+                                   ("GroundFloor", envelope.ground_floor)):
+            # The ground multiplier cancels when scaling U. Keep film resistances fixed.
+            films = construction._R_si + construction._R_se
+            factor = (construction.thermal_resistance / scale - films) / construction.net_thermal_resistance
+            if factor <= 0:
+                raise ValueError(f"Unreachable U for {name} {kind}")
+            original = sheets["Envelopes"].at[idx, kind]
+            new_id = assemblies.index.max() + 1
+            assemblies.loc[new_id] = assemblies.loc[original].copy()
+            sheets["Envelopes"].at[idx, kind] = new_id
+            for column in assemblies.columns:
+                if not column.startswith("material_") or pd.isna(assemblies.at[new_id, column]):
+                    continue
+                old = assemblies.at[new_id, column]
+                material = materials.index.max() + 1
+                materials.loc[material] = materials.loc[old].copy()
+                assemblies.at[new_id, column] = material
+                if materials.at[material, "Material_type"] == "Opaque":
+                    materials.at[material, "Conductivity [W/(m K)]"] /= factor
+                else:
+                    materials.at[material, "Thermal_resistance [(m2 K)/W]"] *= factor
+    target = out / book.name
+    with pd.ExcelWriter(target, engine="openpyxl") as writer:
+        for sheet, frame in sheets.items():
+            frame.to_excel(writer, sheet_name=sheet)
+    return target
+
+
+def run(model, epw, season, out, air_volume="gross", sensitivity="base", baseline_ua=None):
     from eureca_building.config import load_config
 
     config = json.loads((INPUTS / "Example_District_Config.json").read_text())
@@ -98,16 +149,31 @@ def run(model, epw, season, out, air_volume="gross"):
     load_config(config)
     from eureca.city.city import City
 
+    materials = INPUTS / "Materials.xlsx"
+    if sensitivity in ("ua", "both"):
+        materials = transmission_input(out, baseline_ua)
     city = City(
-        city_model=str(geojson_input(air_volume, out)),
+        city_model=str(geojson_input(air_volume, out, sensitivity)),
         epw_weather_file=str(epw),
         end_uses_types_file=str(schedule_input(season, out, flow_only=air_volume == "flow_only")),
-        envelope_types_file=str(INPUTS / "Materials.xlsx"),
+        envelope_types_file=str(materials),
         systems_templates_file=str(INPUTS / "systems.xlsx"),
         shading_calculation=True, building_model=model, output_folder=str(out),
     )
     city.simulate(output_type="csv")
+    conductance = {}
+    for building in city.buildings_objects.values():
+        zone, = building._thermal_zones_list
+        components = dict(ExtWall=0., GroundFloor=0., Roof=0., Window=0.)
+        for surface in zone._surface_list:
+            if surface.surface_type in ("ExtWall", "Roof", "GroundFloor"):
+                components[surface.surface_type] += surface._opaque_area * surface.construction._u_value
+                components["Window"] += surface._glazed_area * surface.window.u_value
+        conductance[building.name.removeprefix("Bd ")] = components
+    pd.DataFrame.from_dict(conductance, orient="index").to_csv(out / "ua.csv", index_label="name")
     results = compare(out, model, season)
+    if sensitivity != "base":
+        results["sensitivity"] = sensitivity
     if air_volume != "gross":
         results["air_volume"] = air_volume
         results["ach"] = .21 if air_volume == "flow_only" else (.3 if season == "matched" else 1.)
@@ -123,9 +189,13 @@ if __name__ == "__main__":
     parser.add_argument("--season", choices=["default", "national", "matched"], default="default")
     parser.add_argument("--air-volume", choices=["gross", "net70", "height27", "flow_only"],
                         default="gross", help="Air volume sensitivity. flow_only keeps gross volume at 0.21 ACH")
+    parser.add_argument("--sensitivity", choices=["base", "area", "ua", "both"], default="base")
+    parser.add_argument("--baseline-ua", type=Path, help="ua.csv from the base run")
     args = parser.parse_args()
+    if args.sensitivity in ("ua", "both") and args.baseline_ua is None:
+        parser.error("ua and both require --baseline-ua")
     if args.air_volume == "flow_only" and args.season != "matched":
         parser.error("flow_only requires --season matched")
     output = Path(tempfile.mkdtemp(prefix=f"geojson_{args.model}_{args.season}_"))
     print(output, flush=True)
-    run(args.model, args.epw.resolve(), args.season, output, args.air_volume)
+    run(args.model, args.epw.resolve(), args.season, output, args.air_volume, args.sensitivity, args.baseline_ua)

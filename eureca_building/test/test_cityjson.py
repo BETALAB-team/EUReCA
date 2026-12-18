@@ -101,6 +101,16 @@ def test_cityjson_cube_matches_geojson(tmp_path, monkeypatch):
                                    rtol=0, atol=1e-8)
     assert city.output_geojson.geometry.iloc[0].equals(reference.output_geojson.geometry.iloc[0])
 
+    geojson["features"][0]["properties"]["NetFloorArea"] = 770.0
+    adjusted = load_city("heated.geojson", geojson)
+    adjusted.initializer()
+    heated, = adjusted.buildings_objects["1"]._thermal_zones_list
+    assert heated._net_floor_area == pytest.approx(770)
+    assert heated.number_of_units == 10
+    assert heated._volume == pytest.approx(zone._volume)
+    np.testing.assert_allclose([s._area for s in heated._surface_list],
+                               [s._area for s in zone._surface_list])
+
 
 @pytest.mark.parametrize("filename", ["Example_District.geojson", "Example_District - Copia.geojson"])
 def test_solar_scenario_preserves_input_column_spelling(tmp_path, monkeypatch, filename):

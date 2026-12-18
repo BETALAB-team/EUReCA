@@ -919,6 +919,14 @@ class City():
             if bd_data["Simulate"]:
                 # Add internal walls and ceilings 3.3 m height
                 floor_height = self.cityjson.loc[i]['Height'] / n_floors
+                # Optional whole-building net heated m2, shared by floor count.
+                net_area = bd_data.get("NetFloorArea")
+                area_per_floor = maximum_footprint_area
+                if not pd.isna(net_area):
+                    net_area = float(net_area)
+                    if not np.isfinite(net_area) or net_area <= 0:
+                        raise ValueError(f"{name}: NetFloorArea must be finite and positive")
+                    area_per_floor = net_area / n_floors
                 surf_counter = 0
 
                 building_parts_data["single End Use"]["number of floors"] = n_floors
@@ -952,13 +960,14 @@ class City():
                         )
                     )
 
-                    n_units = int(np.around(maximum_footprint_area * part_v["number of floors"] / 77.))
+                    zone_area = area_per_floor * part_v["number of floors"]
+                    n_units = int(np.around(zone_area / 77.))
                     if n_units == 0: n_units = 1
 
                     part_v["tz"] = ThermalZone(
                         name=f"Bd {name} thermal zone {part_k}",
                         surface_list= part_v["surfaces objs"],
-                        net_floor_area=maximum_footprint_area * part_v["number of floors"],
+                        net_floor_area=zone_area,
                         volume=maximum_footprint_area * part_v["number of floors"] * floor_height * bd_data["VolCoeff"],
                         number_of_units=n_units, # 77 average flor area of an appartment according to ISTAT
                     )
