@@ -133,7 +133,10 @@ class City():
             urban_shading_tol = CONFIG.urban_shading_tolerances
         )
         self.envelopes_dict = load_envelopes(self.envelopes_dict_path)  # Envelope file loading
-        self.end_uses_dict = load_schedules(self.end_uses_dict_path)
+        self.end_uses_dict = load_schedules(
+            self.end_uses_dict_path,
+            solar_elevation=self.weather_file.hourly_data["solar_position_elevation"],
+        )
         self.systems_templates = load_system_templates(self.systems_templates_path) if self.systems_templates_path is not None else None
 
     def initializer(self):
@@ -1054,11 +1057,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                         use.heat_gains['people'],
                     )
                 else:
-                    tz.add_internal_load(
-                        use.heat_gains['appliances'],
-                        use.heat_gains['people'],
-                        use.heat_gains['lighting'],
-                    )
+                    tz.add_internal_load(*use.zone_gains(tz.number_of_units))
                 
                 tz.extract_convective_radiative_latent_electric_load()
                 {

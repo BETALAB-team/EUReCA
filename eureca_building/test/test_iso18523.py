@@ -73,7 +73,9 @@ def test_year(monkeypatch, steps):
 def test_workbook_compatibility(tmp_path):
     assert SETTINGS == json.loads((ROOT / "eureca_ubem/Input/Schedules_total.iso18523.json").read_text())
     original = end_uses.load_schedules(shutil.copy(BOOK, tmp_path))
-    installed = end_uses.load_schedules(BOOK)
+    # Verify the non-residential presets independently of the household opt-in.
+    shutil.copy(BOOK.with_suffix(".iso18523.json"), tmp_path)
+    installed = end_uses.load_schedules(tmp_path / BOOK.name)
     assert "office" not in original
     assert not np.array_equal(original["services"].heat_gains["people"].schedule.schedule,
                               installed["services"].heat_gains["people"].schedule.schedule)
