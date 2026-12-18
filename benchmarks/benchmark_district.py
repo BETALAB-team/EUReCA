@@ -40,7 +40,7 @@ def peak_memory_mib():
     return peak / (2**20 if sys.platform == "darwin" else 1024)
 
 
-def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_memory=False):
+def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_memory=False, shading_cache=None):
     import numpy as np
     import pandas as pd
     import numba
@@ -76,7 +76,7 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_
             elapsed = clock()-start
             compile_s = jit()-before
             if name == "building":
-                assert len(result) == 8760
+                assert len(next(iter(result.values())) if isinstance(result, dict) else result) == 8760
                 rows.append(dict(name=args[0].name, elapsed_s=elapsed, jit_s=compile_s))
             else:
                 report[name+"_s"] = elapsed
@@ -123,9 +123,10 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_
                     envelope_types_file=str(INPUT / "Materials.xlsx"),
                     systems_templates_file=str(INPUT / "systems.xlsx"),
                     shading_calculation=mode != "off", shading_backend=mode if mode != "off" else "legacy",
-                    building_model=model, output_folder="output")
+                    building_model=model, output_folder="output", shading_cache=shading_cache)
         built = clock()
         report["city_s"] = built-start
+        report["shading_cache_hit"] = city.shading_cache_hit
         assert city.resolved_shading_backend == (None if mode == "off" else mode)
         assert len(city.buildings_objects) == count
         options = {"retain_building_results": False} if summary_only else {}
@@ -175,12 +176,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", choices=["1C", "2C"])
     parser.add_argument("mode", choices=["off", "legacy", "lobe"])
+    parser.add_argument("--shading-cache", type=Path, help="reuse fitted lobe records in this directory")
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--summary-only", action="store_true")
     parser.add_argument("--low-memory", action="store_true", help="prepare and solve buildings individually")
     parser.add_argument("--save-outputs", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    cache = args.shading_cache.resolve() if args.shading_cache else None
     output = args.out.resolve()
     output.mkdir(parents=True, exist_ok=True)
     cwd = Path.cwd()
@@ -192,7 +195,7 @@ if __name__ == "__main__":
             for key in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "NUMBA_NUM_THREADS"):
                 os.environ[key] = "1"
             run(args.model, args.mode, args.count, output, summary_only=args.summary_only,
-                save_outputs=args.save_outputs, low_memory=args.low_memory)
+                save_outputs=args.save_outputs, low_memory=args.low_memory, shading_cache=cache)
         finally:
             logging.shutdown()
             os.chdir(cwd)

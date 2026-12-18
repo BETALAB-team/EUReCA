@@ -240,6 +240,31 @@ To reproduce earlier results, explicitly select `legacy`. The two methods
 produce different solar gains. See the [timings and accuracy checks](benchmarks/shading.md)
 for warm and first-run costs, the crossover and limitations.
 
+#### Repeating district simulations
+
+Pass `shading_cache="run-cache"` to `City` or `--shading-cache run-cache` to
+the CLI to reuse lobe fits across processes. The Spyder example enables this
+under the selected output folder. The Python API and CLI default to no cache.
+Read `city.shading_cache_hit` to check reuse. Legacy and disabled shading
+do not create cache files.
+
+The cache stores numeric lobe records in one NPZ per geometry. A change to
+caster or receiver vertices, normals, courtyard holes, ownership relationships
+or the fitting backend triggers a new fit. Each new City applies its own sun
+angles, so weather, schedule and setpoint changes can reuse the same fit.
+Remove old NPZ files to reclaim disk space. A missing or damaged file is rebuilt.
+
+For a series of schedule scenarios with fixed geometry, envelope and weather,
+construct one fresh City and call `city.simulate(low_memory=True,
+print_single_building_results=False, retain_building_results=False)` for each
+scenario. This reuses the existing geometry, thermal parameters and hourly
+shading. Save each run's summaries before the next call. Reset random seeds
+between scenarios if the sampled residential loads must be identical.
+Summary-only runs aggregate NumPy arrays directly. Individual files and
+deferred export still use the full building output format.
+
+#### Lobe geometry
+
 During lobe initialization EUReCA fits
 one record per convex receiver piece from nearby walls and roofs of other
 buildings, then queries those records on the weather time grid. Geometry must

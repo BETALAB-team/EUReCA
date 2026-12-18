@@ -44,13 +44,19 @@ class DistrictResults:
         self.summaries = {}
 
     def add(self, key, building, frame):
-        if len(frame) != len(self.index):
-            raise ValueError(f"Unexpected result length for building {key}")
-        # Group by metric without slicing or resampling the entire MultiIndex frame.
-        groups = {}
-        matrix = frame.to_numpy().T
-        for label, values in zip(frame.columns.get_level_values(0), matrix):
-            groups.setdefault(label, []).append(values)
+        if isinstance(frame, dict):
+            # Building.simulate(return_arrays=True) stores time by zone.
+            if any(len(values) != len(self.index) for values in frame.values()):
+                raise ValueError(f"Unexpected result length for building {key}")
+            groups = {label: values.T for label, values in frame.items()}
+            matrix = None
+        else:
+            if len(frame) != len(self.index):
+                raise ValueError(f"Unexpected result length for building {key}")
+            groups = {}
+            matrix = frame.to_numpy().T
+            for label, values in zip(frame.columns.get_level_values(0), matrix):
+                groups.setdefault(label, []).append(values)
         dst = self.hourly
         for label, source in (("Gas consumption [Sm3]", "Heating system gas consumption [Sm3]"),
                               ("Oil consumption [L]", "Heating system oil consumption [L]"),
@@ -69,8 +75,8 @@ class DistrictResults:
             values = groups[f"{prefix} CO2 Emission Scope {scope} [kg CO2]"][0]
             dst[f"{fuel} CO2 Emission Scope {scope} [ton CO2]"] += values / 1000 if fuel == "Grid" else values
 
-        heating = np.zeros(len(frame))
-        cooling = np.zeros(len(frame))
+        heating = np.zeros(len(self.index))
+        cooling = np.zeros(len(self.index))
         for metric in LOADS:
             # Split signs before summing, including simultaneous heating and cooling.
             for values in groups[metric]:

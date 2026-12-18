@@ -62,6 +62,7 @@ class City():
                  *,
                  shading_backend="dynamic",
                  lobe_min_buildings=None,
+                 shading_cache=None,
                  _validate_calendar_grid=False,
                  ):
         """Initializes the City object by loading data and preparing the simulation environment.
@@ -84,10 +85,14 @@ class City():
             whether to do or not the mutual shading calculation
         shading_backend : {"legacy", "lobe", "dynamic"}
             Select the urban shading model when shading is enabled.
+        shading_cache : path-like, optional
+            Directory for geometry-dependent lobe fits. Weather is applied afresh.
         lobe_min_buildings : int, optional
             Override the benchmark policy in dynamic mode with an inclusive threshold.
         """
         validate_backend(shading_backend, lobe_min_buildings)
+        self.shading_cache = shading_cache
+        self.shading_cache_hit = False
         self.shading_backend = shading_backend
         self.lobe_min_buildings = lobe_min_buildings
         self.resolved_shading_backend = None
@@ -858,6 +863,9 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                 if write_buildings:
                     frame = building.simulate(self.weather_file, output_folder=self.output_folder,
                                               output_type=output_type, **options)
+                elif archive is None and type(building) is Building and "simulate" not in vars(building):
+                    frame = building.simulate(self.weather_file, output_folder=None,
+                                              return_arrays=True, **options)
                 else:
                     frame = building.simulate(self.weather_file, output_folder=None, **options)
                 matrix = district.add(key, building, frame)
@@ -1151,7 +1159,9 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         if self.shading_calculation and self.resolved_shading_backend == "lobe":
             from eureca.city._lobe_shading import DistrictLobeShading
 
-            self._lobe_shading = DistrictLobeShading(self._lobe_casters, self.buildings_objects)
+            self._lobe_shading = DistrictLobeShading(
+                self._lobe_casters, self.buildings_objects, cache_dir=getattr(self, "shading_cache", None))
+            self.shading_cache_hit = self._lobe_shading.cache_hit
             self._lobe_shading.apply_weather(self.weather_file.hourly_data)
         elif use_legacy_shading:
             # SECTION 2: Calculation of the shading effect

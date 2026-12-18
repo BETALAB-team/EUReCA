@@ -43,11 +43,11 @@ def _scheduled_network(z, model, inf, vent):
     """Reuse one network per distinct pair of prescribed mass flows."""
     cp = air_properties["specific_heat"]
     if np.all(inf == inf[0]) and np.all(vent == vent[0]):
-        pairs = [(inf[0], vent[0])]
-        index = np.zeros(len(inf), dtype=np.intp)
-    else:
-        pairs, index = np.unique(np.column_stack((inf, vent)), axis=0, return_inverse=True)
-        index = index.reshape(-1)
+        c, i, v, inv, sigma = _network(z, model, inf[0] * cp, vent[0] * cp, 3600.)
+        # One network for the entire year. Avoid stacking the inverse again.
+        return c, np.array([[i, v]]), inv[None, ...], sigma, np.zeros(len(inf), dtype=np.intp)
+    pairs, index = np.unique(np.column_stack((inf, vent)), axis=0, return_inverse=True)
+    index = index.reshape(-1)
     networks = [_network(z, model, i * cp, v * cp, 3600.) for i, v in pairs]
     # The 1C equations use conductances, while 2C uses their reciprocals.
     coefficients, _, _, _, sigma = networks[0]

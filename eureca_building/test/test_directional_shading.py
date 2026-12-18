@@ -171,3 +171,47 @@ def test_compiled_projection_and_fractional_queries_match_reference(monkeypatch)
     np.testing.assert_allclose(fast, record.shaded_fraction(azimuth, elevation), atol=1e-12)
     reference = fit_record(receiver, [(0, caster)])
     np.testing.assert_allclose(fast, reference.shaded_fraction(azimuth, elevation), atol=.005)
+
+
+def test_persistent_lobe_cache_reuses_fit_but_applies_new_weather(tmp_path, monkeypatch):
+    from eureca.city import _lobe_shading
+
+    def scene():
+        receiver = wall(0, 10)
+        zone = SimpleNamespace(_surface_list=[receiver])
+        buildings = {"A": SimpleNamespace(_thermal_zones_list=[zone])}
+        return receiver, buildings
+
+    face, buildings = scene()
+    first = DistrictLobeShading([("B", wall(2, 8))], buildings, cache_dir=tmp_path)
+    assert not first.cache_hit
+    weather = {"solar_position_azimuth": [-180., -180.], "solar_position_elevation": [45., -5.]}
+    first.apply_weather(weather)
+    assert face.direct_sunlit_fraction[0] < 1.
+    other, buildings = scene()
+    monkeypatch.setattr(_lobe_shading, "surface_faces", lambda *_: pytest.fail("unexpected refit"))
+    second = DistrictLobeShading([("B", wall(2, 8))], buildings, cache_dir=tmp_path)
+    assert second.cache_hit
+    second.apply_weather(weather)
+    np.testing.assert_array_equal(other.direct_sunlit_fraction, face.direct_sunlit_fraction)
+    second.apply_weather({"solar_position_azimuth": [-180.], "solar_position_elevation": [-5.]})
+    np.testing.assert_array_equal(other.direct_sunlit_fraction, [1.])
+
+
+def test_lobe_cache_invalidation_and_recovery(tmp_path):
+    face = wall(0, 10)
+    zone = SimpleNamespace(_surface_list=[face])
+    buildings = {"A": SimpleNamespace(_thermal_zones_list=[zone])}
+
+    def fit(owner="A", height=8):
+        return DistrictLobeShading([(owner, wall(2, height))], buildings, cache_dir=tmp_path)
+
+    assert not fit().cache_hit
+    assert fit().cache_hit
+    next(tmp_path.glob("*.npz")).write_bytes(b"truncated")
+    assert not fit().cache_hit
+    assert fit().cache_hit
+    assert not fit(owner="B").cache_hit
+    assert not fit(height=9).cache_hit
+    face._normal *= -1
+    assert not fit().cache_hit

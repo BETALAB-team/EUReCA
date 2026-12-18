@@ -5,13 +5,32 @@ import os
 import numpy as np
 from scipy.spatial import cKDTree
 
+from eureca.city import _lobe_cache
 from eureca.city._progress import _progress
 from eureca.building.geometry import directional_lobes as lobes
 from eureca.building.geometry.directional_lobes import RADIUS_M, fit_record, sun_directions, surface_faces
 
 
 class DistrictLobeShading:
-    def __init__(self, physical_surfaces, buildings):
+    def __init__(self, physical_surfaces, buildings, *, cache_dir=None):
+        self.cache_hit = False
+        path = None
+        if cache_dir is not None:
+            receivers = {}
+            for owner, building in buildings.items():
+                for zone in building._thermal_zones_list:
+                    for surface in zone._surface_list:
+                        if surface.surface_type in ("ExtWall", "Roof"):
+                            receivers.setdefault(surface, owner)
+            if receivers:
+                ordered = [(owner, surface) for surface, owner in receivers.items()]
+                path = _lobe_cache.cache_path(cache_dir, physical_surfaces, ordered)
+                cached = _lobe_cache.load(path, ordered)
+                if cached is not None:
+                    self.receivers = cached
+                    self.cache_hit = True
+                    return
+
         # The physical envelope casts once per building. Thermal zones may split
         # the same facade into multiple receivers with different sunlit fractions.
         casters = [(owner, face)
@@ -50,13 +69,16 @@ class DistrictLobeShading:
                         results, "Lobe shading: fitting faces", total=len(jobs)):
                     records.append((weight, record))
 
+        if path is not None:
+            _lobe_cache.save(path, self.receivers)
+
     def apply_weather(self, hourly_data):
         # EUReCA's weather azimuth has zero at south. The paper uses zero at north.
         azimuth = (np.asarray(hourly_data["solar_position_azimuth"]) + 180.) % 360.
         elevation = np.asarray(hourly_data["solar_position_elevation"])
         directions = sun_directions(azimuth, elevation)
-        for surface, (normal, records) in _progress(
-                self.receivers.items(), "Lobe shading: hourly exposure"):
+        label = "Lobe shading: hourly exposure" + (" (cached fits)" if self.cache_hit else "")
+        for surface, (normal, records) in _progress(self.receivers.items(), label):
             front_daylight = (elevation > 0.) & (directions @ normal > 1e-6)
             a, e = azimuth[front_daylight], elevation[front_daylight]
             shaded = np.zeros_like(e, dtype=float)

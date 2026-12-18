@@ -26,6 +26,7 @@ output_folder = "output_folder"
 building_model = "1C"  # "1C" (ISO 13790) or "2C" (VDI 6007)
 shading_calculation = False
 shading_backend = "dynamic"
+shading_cache = True  # Reuse lobe fits across runs with the same geometry.
 quasi_steady_state = False
 output_type = "csv"
 
@@ -59,6 +60,7 @@ def main():
         systems_templates_file=str(inputs / systems_file),
         shading_calculation=shading_calculation,
         shading_backend=shading_backend,
+        shading_cache=output.parent / "shading-cache" if shading_cache else None,
         building_model=building_model,
         output_folder=str(output),
         _validate_calendar_grid=True,
