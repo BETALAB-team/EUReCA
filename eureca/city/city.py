@@ -4,8 +4,6 @@ import math
 import os
 import json
 import concurrent.futures
-import sys
-from time import monotonic
 # import psutil
 
 import pickle as pickle
@@ -30,38 +28,12 @@ from eureca.city._district_summary import district_summary
 from eureca.city._district_results import (
     BuildingArchive, DistrictResults, export_building_csv, export_summaries,
 )
+from eureca.city._progress import _progress
 from eureca.city._shading_policy import select_backend, validate_backend
 from eureca.city.end_uses import load_schedules
 from eureca.city.envelope_types import load_envelopes
 from eureca.city.systems_templates import load_system_templates
 from eureca.building.occupant.electric_load_italian_distribution import get_italian_random_el_loads
-
-def _progress(items, label):
-    """Show completed items in terminals and Spyder, keeping redirected logs quiet."""
-    stream = sys.stdout
-    interactive = type(stream).__module__.startswith(("ipykernel.", "spyder_kernels."))
-    if not (interactive or getattr(stream, "isatty", lambda: False)()):
-        yield from items
-        return
-
-    total = len(items)
-
-    def draw(done):
-        filled = 40 * done // max(total, 1)
-        bar = "#" * filled + "-" * (40 - filled)
-        print(f"\r{label} [{bar}] {done}/{total}", end="", file=stream, flush=True)
-
-    draw(0)
-    refresh = monotonic()
-    try:
-        for done, item in enumerate(items, 1):
-            yield item
-            if done == total or monotonic() >= refresh:
-                draw(done)
-                refresh = monotonic() + 0.08
-    finally:
-        print(file=stream, flush=True)
-
 
 #%% ---------------------------------------------------------------------------------------------------
 #%% City class
@@ -1080,7 +1052,8 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
         # overlap and shading tests use *horizontal* distance, even on towers.
         limit = max(15., toll_dist) if use_legacy_shading else 15.
         neighbors = min(len(surfaces), 500)
-        for x, center in enumerate(centers):
+        label = "Legacy shading: finding neighbours" if use_legacy_shading else "Surface overlaps"
+        for x, center in enumerate(_progress(centers, label)):
             _, indices = tree.query(center, k=neighbors)
             indices = np.atleast_1d(indices)
             dx = centers[indices, 0] - center[0]
@@ -1182,7 +1155,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
             self._lobe_shading.apply_weather(self.weather_file.hourly_data)
         elif use_legacy_shading:
             # SECTION 2: Calculation of the shading effect
-            for x in range(len(self.__city_surfaces)):
+            for x in _progress(range(len(surfaces)), "Legacy shading: hourly masks"):
                 self.__city_surfaces[x].shading_coefficient = 1.
                 # iiiii=0
                 if self.__city_surfaces[x].shading_coupled_surfaces != []:
