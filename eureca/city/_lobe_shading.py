@@ -8,6 +8,7 @@ from scipy.spatial import cKDTree
 from eureca.city import _lobe_cache
 from eureca.city._progress import _progress
 from eureca.building.geometry import directional_lobes as lobes
+from eureca.building.geometry.surface import store_sunlit
 from eureca.building.geometry.directional_lobes import RADIUS_M, fit_record, sun_directions, surface_faces
 
 
@@ -89,13 +90,13 @@ class DistrictLobeShading:
         directions = sun_directions(azimuth, elevation)
         label = "Lobe shading: hourly exposure" + (" (cached fits)" if self.cache_hit else "")
         for surface, (normal, records) in _progress(self.receivers.items(), label):
-            front_daylight = (elevation > 0.) & (directions @ normal > 1e-6)
+            front_daylight = np.flatnonzero((elevation > 0.) & (directions @ normal > 1e-6))
             a, e = azimuth[front_daylight], elevation[front_daylight]
             shaded = np.zeros_like(e, dtype=float)
             for weight, record in records:
                 shaded += weight * record.shaded_fraction(a, e)
-            sunlit = np.ones(len(azimuth))
-            sunlit[front_daylight] = 1. - np.clip(shaded, 0., 1.)
-            surface.direct_sunlit_fraction = sunlit
+            sunlit = 1. - np.clip(shaded, 0., 1.)
+            changed = sunlit != 1.
+            store_sunlit(surface, len(azimuth), front_daylight[changed], sunlit[changed])
         if path is not None:
             _lobe_cache.save_exposure(path, self.receivers)

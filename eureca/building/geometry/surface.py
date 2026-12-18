@@ -54,6 +54,51 @@ def delete_duplicates(lst):
 
 
 
+class _SparseExposure:
+    """Only samples different from full exposure need storage."""
+
+    __slots__ = ("steps", "indices", "values")
+
+    def __init__(self, steps, indices, values):
+        self.steps = steps
+        self.indices = indices
+        self.values = values
+
+    def dense(self):
+        result = np.ones(self.steps)
+        result[self.indices] = self.values
+        return result
+
+
+def store_sunlit(surface, steps, indices, values):
+    """Preserve float64 samples, using dense storage if it costs less."""
+    dtype = np.uint16 if steps <= 65536 else np.uint32
+    if isinstance(surface, Surface) and len(indices) * (np.dtype(dtype).itemsize + 8) < steps * 8:
+        surface._exposure = _SparseExposure(steps, indices.astype(dtype, copy=False), values)
+    else:
+        result = np.ones(steps)
+        result[indices] = values
+        surface.direct_sunlit_fraction = result
+
+
+def sunlit_values(surface):
+    """Read one surface for simulation without retaining an expanded year."""
+    exposure = getattr(surface, "_exposure", None)
+    if isinstance(exposure, _SparseExposure):
+        return exposure.dense()
+    return getattr(surface, "direct_sunlit_fraction", None)
+
+
+def sunlit_samples(surface):
+    """Return vector length and sparse coordinates for the disk archive."""
+    exposure = getattr(surface, "_exposure", None)
+    if isinstance(exposure, _SparseExposure):
+        return exposure.steps, exposure.indices, exposure.values
+    values = surface.direct_sunlit_fraction
+    indices = np.flatnonzero(values != 1.)
+    return len(values), indices, values[indices]
+
+
 class Surface:
     """Class surface checks the complanarity and calculates the area.
     Then calculates the azimuth and tilt of the surface and set a surface
@@ -70,6 +115,21 @@ class Surface:
     __warning_height_subdivisions = False
     
     _discharge_coefficient_nat_vent = 0.6
+
+    @property
+    def direct_sunlit_fraction(self):
+        """Public writable array. Promote just this surface on explicit access."""
+        if isinstance(self._exposure, _SparseExposure):
+            self._exposure = self._exposure.dense()
+        return self._exposure
+
+    @direct_sunlit_fraction.setter
+    def direct_sunlit_fraction(self, values):
+        self._exposure = values
+
+    @direct_sunlit_fraction.deleter
+    def direct_sunlit_fraction(self):
+        del self._exposure
 
     @classmethod
     def from_area_azimuth_height(

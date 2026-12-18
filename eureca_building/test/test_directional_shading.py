@@ -10,6 +10,7 @@ from eureca.building import thermal_zone
 from eureca.building.geometry.directional_lobes import (
     LobeRecord, ReceiverPlane, fit_record, sun_directions, surface_faces,
 )
+from eureca.building.geometry.surface import Surface, store_sunlit, sunlit_samples, sunlit_values
 from eureca.building.weather import WeatherFile
 from eureca.city._lobe_shading import DistrictLobeShading
 
@@ -59,11 +60,12 @@ def test_hole_and_caster_ownership():
     assert record.caster_ids.tolist() == [1]
 
 
-def test_weather_azimuth_cardinals_north_seam_and_daylight():
+@pytest.mark.parametrize("compact", [False, True])
+def test_weather_azimuth_cardinals_north_seam_and_daylight(compact):
     np.testing.assert_allclose(sun_directions([0, 90, 180, 270], [0]*4),
                                [[0, 1, 0], [1, 0, 0], [0, -1, 0], [-1, 0, 0]], atol=1e-15)
     # Each record shades 60% at its own peak and has a 10-degree angular width.
-    surfaces = [wall(0, 10) for _ in range(4)]
+    surfaces = [Surface.__new__(Surface) if compact else wall(0, 10) for _ in range(4)]
     model = DistrictLobeShading([], {})
     for surface, az in zip(surfaces, [0, 90, 180, 270]):
         normal = sun_directions([az], [0])[0]
@@ -72,6 +74,8 @@ def test_weather_azimuth_cardinals_north_seam_and_daylight():
     model.apply_weather({"solar_position_azimuth": [-180, -90, 0, 90, 180, 179, -179, -180],
                          "solar_position_elevation": [45]*7 + [0]})
     for index, surface in enumerate(surfaces):
+        if compact:
+            assert sunlit_samples(surface)[1].dtype == np.uint16
         expected = np.ones(4)
         expected[index] = .4
         np.testing.assert_allclose(surface.direct_sunlit_fraction[:4], expected)
@@ -241,3 +245,41 @@ def test_sector_index_preserves_unfiltered_lobe_order():
     exhaustive = np.concatenate([query(az[i:i+80], el[i:i+80], params, lobes.GAMMA)
                                  for i in range(0, len(az), 80)])
     np.testing.assert_array_equal(query(az, el, params, lobes.GAMMA), exhaustive)
+
+
+@pytest.mark.parametrize("steps, dtype", [(65536, np.uint16), (65537, np.uint32)])
+def test_fractional_exposure_preserves_writable_api(steps, dtype):
+    surface = Surface.__new__(Surface)
+    assert not hasattr(surface, "direct_sunlit_fraction")
+    assert sunlit_values(surface) is None
+    indices = np.array([0, 1, steps - 1])
+    fractions = np.array([0., .123456789012345, np.nextafter(1., 0.)])
+    store_sunlit(surface, steps, indices, fractions)
+    expected = np.ones(steps)
+    expected[indices] = fractions
+    np.testing.assert_array_equal(sunlit_values(surface), expected)
+    assert sunlit_samples(surface)[1].dtype == dtype
+    surface.direct_sunlit_fraction[1] = .25
+    assert sunlit_values(surface)[1] == .25
+    del surface.direct_sunlit_fraction
+    assert sunlit_values(surface) is None
+    store_sunlit(surface, 3, np.arange(3), fractions)
+    np.testing.assert_array_equal(surface.direct_sunlit_fraction, fractions)
+
+
+def test_sparse_exposure_cache_across_blocks(tmp_path):
+    from eureca.city._lobe_cache import load_exposure, save_exposure
+
+    path = tmp_path / "exposure.npz"
+    surfaces = [Surface.__new__(Surface) for _ in range(130)]
+    restored = [Surface.__new__(Surface) for _ in surfaces]
+    for i, surface in enumerate(surfaces):
+        indices = np.array([0, 8759] if i % 3 else [], dtype=int)
+        store_sunlit(surface, 8760, indices, np.array([0., (i + 1) / 131])[:len(indices)])
+    save_exposure(path, surfaces)
+    assert load_exposure(path, restored, 8760)
+    for source, target in zip(surfaces, restored):
+        np.testing.assert_array_equal(sunlit_values(source), sunlit_values(target))
+        assert sunlit_samples(target)[1].dtype == np.uint16
+    restored[1].direct_sunlit_fraction[0] = .375
+    assert sunlit_values(restored[2])[0] == 0.

@@ -7,6 +7,7 @@ Betalab - DII, University of Padua
 the collector is sized based on the BOSCH manual for albany, NY
 """
 from eureca_building.weather import WeatherFile
+from eureca.building.geometry.surface import sunlit_values
 import numpy as np
 import pandas as pd
 
@@ -78,7 +79,9 @@ class SolarThermal_Collector():
             nominator=a+b*(Fluid_inlet_temperature-Air_temperature)
             
             poa_diffuse = poa_global - poa_direct
-            shading_vector = getattr(Surface, "direct_sunlit_fraction", getattr(Surface, "shading_coefficient", 1.))
+            shading_vector = sunlit_values(Surface)
+            if shading_vector is None:
+                shading_vector = getattr(Surface, "shading_coefficient", 1.)
             poa_direct = poa_direct*shading_vector
             poa_global = poa_direct+poa_diffuse
             denominator=1-0.5*b*poa_global/(global_design*Efficiency_design)*(Fluid_design_max_outlet_temperature-Fluid_inlet_temperature)

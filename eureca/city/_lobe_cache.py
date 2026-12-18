@@ -8,6 +8,7 @@ import numpy as np
 from eureca.city._cache_io import atomic_file
 from eureca.city._progress import _progress
 from eureca.building.geometry import directional_lobes as lobes
+from eureca.building.geometry.surface import store_sunlit, sunlit_samples
 
 
 def cache_path(directory, casters, receivers):
@@ -102,16 +103,18 @@ def save_exposure(path, receivers):
     with atomic_file(path) as stream, ZipFile(stream, "w") as archive:
         archive.writestr("key", path.stem)
         for key, block in _blocks(receivers):
-            values = np.stack([s.direct_sunlit_fraction for s in block]).ravel()
-            indices = np.flatnonzero(values != 1.)
+            samples = [sunlit_samples(s) for s in block]
+            indices = np.concatenate([idx.astype(np.uint32, copy=False) + i * steps
+                                      for i, (steps, idx, _) in enumerate(samples)])
+            values = np.concatenate([v for _, _, v in samples])
             with archive.open(key + "-index.npy", "w") as entry:
-                np.save(entry, indices.astype(np.uint32), allow_pickle=False)
+                np.save(entry, indices, allow_pickle=False)
             with archive.open(key + "-values.npy", "w") as entry:
-                np.save(entry, values[indices], allow_pickle=False)
+                np.save(entry, values, allow_pickle=False)
 
 
 def load_exposure(path, receivers, steps):
-    """Restore independent writable vectors with the original float precision."""
+    """Split sorted block coordinates without expanding a dense district."""
     try:
         with np.load(path, allow_pickle=False) as data:
             if data["key"] != path.stem.encode():
@@ -123,10 +126,12 @@ def load_exposure(path, receivers, steps):
                         or values.dtype != np.float64 or values.shape != indices.shape
                         or np.any(indices >= len(block) * steps)):
                     return False
-                dense = np.ones((len(block), steps))
-                dense.ravel()[indices] = values
-                for surface, vector in zip(block, dense):
-                    surface.direct_sunlit_fraction = vector
+                if np.any(indices[1:] <= indices[:-1]):
+                    return False
+                bounds = np.searchsorted(indices, np.arange(len(block) + 1) * steps)
+                for i, surface in enumerate(block):
+                    part = slice(bounds[i], bounds[i + 1])
+                    store_sunlit(surface, steps, indices[part] - i * steps, values[part])
         return True
     except (OSError, EOFError, TypeError, ValueError, KeyError, BadZipFile):
         return False

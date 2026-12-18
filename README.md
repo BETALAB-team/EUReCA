@@ -257,7 +257,12 @@ about as long as validating and reading them.
 
 Only lobe shading uses the two shading caches. Hourly exposure stores exact
 float64 fractions for samples below full exposure and restores other hours
-as fully sunlit. Legacy and disabled shading can still reuse thermal parameters.
+as fully sunlit. In memory, each surface uses whichever takes less space,
+sparse samples or a full array. The simulation expands sparse samples only
+while using them. Reading `surface.direct_sunlit_fraction` directly keeps a
+writable full array for that surface. Existing cache files remain compatible.
+
+Legacy and disabled shading can still reuse thermal parameters.
 The thermal cache excludes weather, schedules, internal gains, airflows, HVAC
 sizing and simulation state. These are prepared for each run. Cache entries
 are numeric NPZ files and can be removed to reclaim disk space.

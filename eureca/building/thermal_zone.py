@@ -17,7 +17,7 @@ import numpy as np
 from scipy import interpolate
 
 from eureca.config import CONFIG
-from eureca.building.geometry.surface import Surface, SurfaceInternalMass
+from eureca.building.geometry.surface import Surface, SurfaceInternalMass, sunlit_values
 from eureca.building.physics.fluids_properties import air_properties, vapour_properties
 from eureca.building.physics._sensible_balance import (
     _Coefficients1C,
@@ -855,7 +855,7 @@ Thermal zone {self.name} 2C params:
             phi_sol_gl = 0
 
             if surface.surface_type in ['ExtWall', 'Roof']:
-                direct_sunlit = getattr(surface, "direct_sunlit_fraction", None)
+                direct_sunlit = sunlit_values(surface)
                 F_sh_urban_shading = (getattr(surface, "shading_coefficient", 1.)
                                       if direct_sunlit is None else direct_sunlit)
                 if hasattr(surface, 'window') or direct_sunlit is not None:
@@ -940,7 +940,7 @@ Thermal zone {self.name} 2C params:
 
         for i, surface in enumerate(self._surface_list):
             if surface.surface_type in ("ExtWall", "Roof"):
-                shading = getattr(surface, "direct_sunlit_fraction", None)
+                shading = sunlit_values(surface)
                 if shading is None:
                     shading = getattr(surface, "shading_coefficient", 1.)
                 irradiance = irradiances[float(surface._azimuth_round)][float(surface._height_round)]
