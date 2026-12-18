@@ -8,6 +8,7 @@ __maintainer__ = "Enrico Prataviera"
 
 import os
 import logging
+from datetime import date
 
 import pandas as pd
 import numpy as np
@@ -18,6 +19,21 @@ from eureca_building.internal_load import People, Lights, ElectricLoad, Internal
 from eureca_building.setpoints import SetpointDualBand
 from eureca_building.ventilation import Infiltration, MechanicalVentilation
 from eureca_building.domestic_hot_water import DomesticHotWater
+
+def _holiday_indices(value):
+    """Read zero-based day numbers from a blank, numeric or comma-separated cell."""
+    if pd.isna(value):
+        return []
+    if isinstance(value, (float, np.floating)) and value.is_integer():
+        value = int(value)
+    try:
+        days = [int(token) for token in str(value).split(",") if token.strip()]
+    except ValueError as exc:
+        raise ValueError(f"Invalid GeneralData holiday indices: {value!r}") from exc
+    if any(day < 0 or day > 364 for day in days):
+        raise ValueError("GeneralData holiday indices must be between 0 and 364")
+    return days
+
 
 def load_schedules(path):
     """Load daily profiles from the archetype sheets of a schedule workbook.
@@ -47,13 +63,13 @@ def load_schedules(path):
         ]
     ]
     holiday_list = settings_sheet["Holidays from 0 to 364"].iloc[0]
-    holidays = [int(day) for day in holiday_list.split(",")]
+    holidays = _holiday_indices(holiday_list)
 
     end_uses = {}
     for archetype_name, archetype_sheet in sheets.items():
         if archetype_name == "GeneralData":
             continue
-        daily_profiles = archetype_sheet.drop(archetype_sheet.index[0])
+        daily_profiles = archetype_sheet.iloc[1:]  # Skip only the units row.
         end_uses[archetype_name] = EndUse.load_daily_sched(
             archetype_name, daily_profiles, general_data, holidays
         )
@@ -311,6 +327,9 @@ class EndUse:
         if scalar_data['Appliances calculation'] not in ["Italian Residential Building Stock", "Schedule"]:
             raise ValueError(f"End use {name}, Appliances calculation not allowed: {scalar_data['Appliances calculation']}. Allowed values: Italian Residential Building Stock, Schedule")
 
+        # Profiles span the full weather year even for a partial simulation.
+        starting_day = date(CONFIG.simulation_reference_year, 1, 1).weekday()
+
         # Creating the end use object
 
         people_sched = Schedule.from_daily_schedule(
@@ -320,7 +339,7 @@ class EndUse:
             schedule_saturday = sched_df["people"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour].values,
             schedule_sunday = sched_df["people"].iloc[48 * CONFIG.ts_per_hour:24*3 * CONFIG.ts_per_hour].values,
             schedule_holiday = sched_df["people"].iloc[48 * CONFIG.ts_per_hour:24*3 * CONFIG.ts_per_hour].values,
-            starting_day = 0,
+            starting_day=starting_day,
             holidays = holidays
         )
 
@@ -343,7 +362,7 @@ class EndUse:
             schedule_saturday=sched_df["appliances"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["appliances"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["appliances"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -363,7 +382,7 @@ class EndUse:
             schedule_saturday=sched_df["lighting"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["lighting"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["lighting"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -383,7 +402,7 @@ class EndUse:
             schedule_saturday=sched_df["heatingTSP"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["heatingTSP"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["heatingTSP"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -394,7 +413,7 @@ class EndUse:
             schedule_saturday=sched_df["coolingTSP"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["coolingTSP"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["coolingTSP"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -405,7 +424,7 @@ class EndUse:
             schedule_saturday=sched_df["HeatingRHSP"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["HeatingRHSP"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["HeatingRHSP"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -416,7 +435,7 @@ class EndUse:
             schedule_saturday=sched_df["CoolingRHSP"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["CoolingRHSP"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["CoolingRHSP"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -449,7 +468,7 @@ class EndUse:
             schedule_saturday=sched_df["infFlowRate"].iloc[24 * CONFIG.ts_per_hour :48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["infFlowRate"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["infFlowRate"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -467,7 +486,7 @@ class EndUse:
             schedule_saturday=sched_df["ventFlowRate"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["ventFlowRate"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["ventFlowRate"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -485,7 +504,7 @@ class EndUse:
             schedule_saturday=sched_df["ahu_supply_temperature_heating"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["ahu_supply_temperature_heating"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["ahu_supply_temperature_heating"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -496,7 +515,7 @@ class EndUse:
             schedule_saturday=sched_df["ahu_supply_specific_humidity_heating"].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour],
             schedule_sunday=sched_df["ahu_supply_specific_humidity_heating"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["ahu_supply_specific_humidity_heating"].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -510,7 +529,7 @@ class EndUse:
                             48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["ahu_supply_temperature_cooling"].iloc[
                              48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -524,7 +543,7 @@ class EndUse:
                             48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
             schedule_holiday=sched_df["ahu_supply_specific_humidity_cooling"].iloc[
                              48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour],
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
@@ -549,7 +568,7 @@ class EndUse:
             schedule_saturday=sched_df['dhw'].iloc[24 * CONFIG.ts_per_hour:48 * CONFIG.ts_per_hour].values,
             schedule_sunday=sched_df['dhw'].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour].values,
             schedule_holiday=sched_df['dhw'].iloc[48 * CONFIG.ts_per_hour:24 * 3 * CONFIG.ts_per_hour].values,
-            starting_day=0,
+            starting_day=starting_day,
             holidays=holidays
         )
 
