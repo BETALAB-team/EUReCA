@@ -40,7 +40,8 @@ def peak_memory_mib():
     return peak / (2**20 if sys.platform == "darwin" else 1024)
 
 
-def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_memory=False, shading_cache=None):
+def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_memory=False, shading_cache=None,
+        thermal_cache=None):
     import numpy as np
     import pandas as pd
     import numba
@@ -53,6 +54,7 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_
                                           "time steps per hour": "1", "Building energy model": model})
     load_config(config)
     from eureca.city.city import City
+    from eureca.city import _thermal_cache
     from eureca.building.building import Building
     from eureca.building import _annual
 
@@ -111,6 +113,12 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_
     with ExitStack() as stack:
         stack.enter_context(event.install_listener("numba:compile", compiler))
         stack.enter_context(patch.object(_annual, "run", track))
+        stack.enter_context(patch.object(_thermal_cache, "prepare",
+                                         measure(_thermal_cache.prepare, "thermal_parameters")))
+        if mode == "lobe":
+            from eureca.city._lobe_shading import DistrictLobeShading
+            stack.enter_context(patch.object(DistrictLobeShading, "apply_weather",
+                                             measure(DistrictLobeShading.apply_weather, "exposure")))
         if low_memory:
             stack.enter_context(patch.object(City, "_prepared_buildings", timed_preparation))
         for cls, attr, key in [(City, "geometric_preprocessing", "geometry"),
@@ -123,10 +131,13 @@ def run(model, mode, count, out, *, summary_only=False, save_outputs=False, low_
                     envelope_types_file=str(INPUT / "Materials.xlsx"),
                     systems_templates_file=str(INPUT / "systems.xlsx"),
                     shading_calculation=mode != "off", shading_backend=mode if mode != "off" else "legacy",
-                    building_model=model, output_folder="output", shading_cache=shading_cache)
+                    building_model=model, output_folder="output", shading_cache=shading_cache,
+                    thermal_cache=thermal_cache)
         built = clock()
         report["city_s"] = built-start
         report["shading_cache_hit"] = city.shading_cache_hit
+        report["exposure_cache_hit"] = city.exposure_cache_hit
+        report["thermal_cache_hit"] = city.thermal_cache_hit
         assert city.resolved_shading_backend == (None if mode == "off" else mode)
         assert len(city.buildings_objects) == count
         options = {"retain_building_results": False} if summary_only else {}
@@ -177,6 +188,7 @@ if __name__ == "__main__":
     parser.add_argument("model", choices=["1C", "2C"])
     parser.add_argument("mode", choices=["off", "legacy", "lobe"])
     parser.add_argument("--shading-cache", type=Path, help="reuse fitted lobe records in this directory")
+    parser.add_argument("--thermal-cache", type=Path, help="directory for reusable zone parameters")
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--summary-only", action="store_true")
     parser.add_argument("--low-memory", action="store_true", help="prepare and solve buildings individually")
@@ -184,6 +196,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     cache = args.shading_cache.resolve() if args.shading_cache else None
+    thermal = args.thermal_cache.resolve() if args.thermal_cache else None
     output = args.out.resolve()
     output.mkdir(parents=True, exist_ok=True)
     cwd = Path.cwd()
@@ -195,7 +208,8 @@ if __name__ == "__main__":
             for key in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "NUMBA_NUM_THREADS"):
                 os.environ[key] = "1"
             run(args.model, args.mode, args.count, output, summary_only=args.summary_only,
-                save_outputs=args.save_outputs, low_memory=args.low_memory, shading_cache=cache)
+                save_outputs=args.save_outputs, low_memory=args.low_memory, shading_cache=cache,
+                thermal_cache=thermal)
         finally:
             logging.shutdown()
             os.chdir(cwd)

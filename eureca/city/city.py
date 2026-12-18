@@ -29,6 +29,7 @@ from eureca.city._district_results import (
     BuildingArchive, DistrictResults, export_building_csv, export_summaries,
 )
 from eureca.city._progress import _progress
+from eureca.city import _thermal_cache
 from eureca.city._shading_policy import select_backend, validate_backend
 from eureca.city.end_uses import load_schedules
 from eureca.city.envelope_types import load_envelopes
@@ -63,6 +64,7 @@ class City():
                  shading_backend="dynamic",
                  lobe_min_buildings=None,
                  shading_cache=None,
+                 thermal_cache=None,
                  _validate_calendar_grid=False,
                  ):
         """Initializes the City object by loading data and preparing the simulation environment.
@@ -86,13 +88,17 @@ class City():
         shading_backend : {"legacy", "lobe", "dynamic"}
             Select the urban shading model when shading is enabled.
         shading_cache : path-like, optional
-            Directory for geometry-dependent lobe fits. Weather is applied afresh.
+            Directory for lobe fits and hourly exposure keyed by sun positions.
+        thermal_cache : path-like, optional
+            Directory for reusable zone envelope parameters, separate from schedules and HVAC.
         lobe_min_buildings : int, optional
             Override the benchmark policy in dynamic mode with an inclusive threshold.
         """
         validate_backend(shading_backend, lobe_min_buildings)
+        self.thermal_cache = thermal_cache
         self.shading_cache = shading_cache
         self.shading_cache_hit = False
+        self.exposure_cache_hit = False
         self.shading_backend = shading_backend
         self.lobe_min_buildings = lobe_min_buildings
         self.resolved_shading_backend = None
@@ -323,12 +329,8 @@ class City():
 
         self.geometric_preprocessing()
 
-        for bd_k, bd in _progress(self.buildings_objects.items(), "Thermal parameters"):
-            thermal_zone = bd._thermal_zones_list[0]
-            {
-                "1C": thermal_zone._ISO13790_params,
-                "2C": thermal_zone._VDI6007_params,
-            }[self.building_model]()
+        self.thermal_cache_hit = _thermal_cache.prepare(
+            self.buildings_objects, self.building_model, getattr(self, "thermal_cache", None))
 
         # with open(os.path.join("output_geojson.geojson"), 'w') as outfile:
         #     json.dump(self.output_geojson, outfile)
@@ -634,12 +636,8 @@ class City():
         # Geometric preprocessing
         self.geometric_preprocessing()
 
-        for bd_k, bd in _progress(self.buildings_objects.items(), "Thermal parameters"):
-            for thermal_zone in bd._thermal_zones_list:
-                {
-                    "1C": thermal_zone._ISO13790_params,
-                    "2C": thermal_zone._VDI6007_params,
-                }[self.building_model]()
+        self.thermal_cache_hit = _thermal_cache.prepare(
+            self.buildings_objects, self.building_model, getattr(self, "thermal_cache", None))
 
     def loads_calculation(self, region = CONFIG.region):
         """
@@ -1163,6 +1161,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                 self._lobe_casters, self.buildings_objects, cache_dir=getattr(self, "shading_cache", None))
             self.shading_cache_hit = self._lobe_shading.cache_hit
             self._lobe_shading.apply_weather(self.weather_file.hourly_data)
+            self.exposure_cache_hit = self._lobe_shading.exposure_cache_hit
         elif use_legacy_shading:
             # SECTION 2: Calculation of the shading effect
             for x in _progress(range(len(surfaces)), "Legacy shading: hourly masks"):

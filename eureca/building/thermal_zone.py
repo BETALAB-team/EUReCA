@@ -697,28 +697,13 @@ Thermal zone {self.name} 1C params:
         Htr_w
         '''
 
-        # Creation of some arrys of variables and parameters
-
-        alphaStr = 5  # vdi Value
-        alphaKonA = 20  # vdi Value
-        R1IW_m = np.array([])
-        C1IW_m = np.array([])
-        R_IW = np.array([])
-        R1AW_v = np.array([])
-        C1AW_v = np.array([])
-        R_AW = np.array([])
-        R1_AF_v = np.array([])
-        HAW_v = np.array([])
-        HAF_v = np.array([])
-        alphaKonAW = np.array([])
-        alphaKonIW = np.array([])
-        alphaKonAF = np.array([])
-        RalphaStrAW = np.array([])
-        RalphaStrIW = np.array([])
-        RalphaStrAF = np.array([])
-        AreaAW = np.array([])
-        AreaAF = np.array([])
-        AreaIW = np.array([])
+        # Avoid reallocating a NumPy vector for each surface contribution.
+        alphaKonA = 20
+        R1IW_m, C1IW_m, R1AW_v, C1AW_v = [], [], [], []
+        HAW_v, HAF_v = [], []
+        alphaKonAW, alphaKonIW, alphaKonAF = [], [], []
+        RalphaStrAW, RalphaStrIW, RalphaStrAF = [], [], []
+        AreaAW, AreaAF, AreaIW = [], [], []
         self.Araum_tot = 0
         self.Aaw_tot = 0
         self.Araum_opaque = 0
@@ -741,58 +726,54 @@ Thermal zone {self.name} 1C params:
                 self.Aaw_tot += surface._area
                 self.Aaw_opaque += surface._opaque_area
                 surface_R1, surface_C1 = surface.get_VDI6007_surface_params(asim=True)
-                C1AW_v = np.append(C1AW_v, [surface_C1], axis=0)
+                C1AW_v.append(surface_C1)
                 # Opaque params
-                HAW_v = np.append(HAW_v, surface.construction._u_value * surface._opaque_area)
-                alphaKonAW = np.append(alphaKonAW,
-                                       [surface._opaque_area * (surface.construction._conv_heat_trans_coef_int)],
-                                       axis=0)
-                RalphaStrAW = np.append(RalphaStrAW, [1 / (surface._opaque_area * surface.construction.rad_heat_trans_coef)])
+                HAW_v.append(surface.construction._u_value * surface._opaque_area)
+                alphaKonAW.append(surface._opaque_area * (surface.construction._conv_heat_trans_coef_int))
+                RalphaStrAW.append(1 / (surface._opaque_area * surface.construction.rad_heat_trans_coef))
 
                 try:
                     # Glazed params
                     R_AF_v = (surface.window.Rl_w / surface._glazed_area) if abs(surface._glazed_area) > 1e-5 else 1e15
                     # Eq 26
-                    HAF_v = np.append(HAF_v, surface.window._u_value * surface._glazed_area)
-                    alphaKonAF = np.append(alphaKonAF,
-                                           [surface._glazed_area * (1 / surface.window.Ri_w - surface.construction.rad_heat_trans_coef)], axis=0)
-                    RalphaStrAF = np.append(RalphaStrAF, [1 / (surface._glazed_area * surface.construction.rad_heat_trans_coef)])
+                    HAF_v.append(surface.window._u_value * surface._glazed_area)
+                    alphaKonAF.append(surface._glazed_area * (1 / surface.window.Ri_w - surface.construction.rad_heat_trans_coef))
+                    RalphaStrAF.append(1 / (surface._glazed_area * surface.construction.rad_heat_trans_coef))
                 except (AttributeError, ZeroDivisionError):
                     # case of no glazed area
                     R_AF_v = 1e15
-                    HAF_v = np.append(HAF_v, 0.)
-                    alphaKonAF = np.append(alphaKonAF,
-                                           [0.], axis=0)
-                    RalphaStrAF = np.append(RalphaStrAF, [1e15])
+                    HAF_v.append(0.)
+                    alphaKonAF.append(0.)
+                    RalphaStrAF.append(1e15)
                 # this part is a little different in Jacopo model,
                 # However this part calculates opaque R, glazed R and insert the parallel as wall R
-                # R1AW_v = np.append(R1AW_v, [1 / (1 / surface_R1 + 1 / R_AF_v)], axis=0)
-                R1AW_v = np.append(R1AW_v,[1/(1/surface_R1+6/R_AF_v)], axis=0) # ALTERNATIVA NORMA
+                R1AW_v.append(1/(1/surface_R1+6/R_AF_v)) # ALTERNATIVA NORMA
 
-                AreaAW = np.append(AreaAW, surface._opaque_area)
-                AreaAF = np.append(AreaAF, surface._glazed_area)
+                AreaAW.append(surface._opaque_area)
+                AreaAF.append(surface._glazed_area)
 
             elif surface.surface_type in ["IntWall", "IntCeiling", "IntFloor"]:
                 surface_R1, surface_C1 = surface.get_VDI6007_surface_params(asim=False)
-                R1IW_m = np.append(R1IW_m, [surface_R1], axis=0)
-                C1IW_m = np.append(C1IW_m, [surface_C1], axis=0)
-                R_IW = np.append(R_IW, [sum(surface.construction.thermal_resistances)], axis=0)
-                alphaKonIW = np.append(alphaKonIW,
-                                       [surface._opaque_area * (surface.construction._conv_heat_trans_coef_int)],
-                                       axis=0)
+                R1IW_m.append(surface_R1)
+                C1IW_m.append(surface_C1)
+                alphaKonIW.append(surface._opaque_area * (surface.construction._conv_heat_trans_coef_int))
 
                 # if surface.opaqueArea*alphaStr == 0:
                 #    print(surface.name)
-                RalphaStrIW = np.append(RalphaStrIW, [1 / (surface._opaque_area * surface.construction.rad_heat_trans_coef)])
+                RalphaStrIW.append(1 / (surface._opaque_area * surface.construction.rad_heat_trans_coef))
 
-                AreaIW = np.append(AreaIW, surface._area)
+                AreaIW.append(surface._area)
             else:
                 raise TypeError(f'Surface {surface.name}: surface type not found: {surface.surface_type}.')
 
-        # Doing the parallel of the impedances
+        # Reduce NumPy scalars in the same order as the original float64
+        # vectors. Python's sum over native floats can round differently.
+        HAW_v, HAF_v = np.asarray(HAW_v), np.asarray(HAF_v)
+        alphaKonAW, alphaKonAF, alphaKonIW = map(np.asarray, (alphaKonAW, alphaKonAF, alphaKonIW))
+        AreaAW, AreaAF, AreaIW = map(np.asarray, (AreaAW, AreaAF, AreaIW))
 
-        self.R1AW, self.C1AW = impedence_parallel(R1AW_v, C1AW_v)  # eq 22
-        self.R1IW, self.C1IW = impedence_parallel(R1IW_m, C1IW_m)
+        self.R1AW, self.C1AW = impedence_parallel(np.asarray(R1AW_v), np.asarray(C1AW_v))  # eq 22
+        self.R1IW, self.C1IW = impedence_parallel(np.asarray(R1IW_m), np.asarray(C1IW_m))
 
         # Final params
 
@@ -802,9 +783,9 @@ Thermal zone {self.name} 1C params:
         RalphaKonIW = 1 / sum(alphaKonIW)  # scalar
 
         if sum(AreaAW) <= sum(AreaIW):
-            RalphaStrAWIW = 1 / (sum(1 / RalphaStrAW) + sum(1 / RalphaStrAF))  # eq 29
+            RalphaStrAWIW = 1 / (sum(1 / np.asarray(RalphaStrAW)) + sum(1 / np.asarray(RalphaStrAF)))  # eq 29
         else:
-            RalphaStrAWIW = 1 / sum(1 / RalphaStrIW)  # eq 31
+            RalphaStrAWIW = 1 / sum(1 / np.asarray(RalphaStrIW))  # eq 31
 
         self.RrestAW = self.RgesAW - self.R1AW - 1 / (1 / RalphaKonAW + 1 / RalphaStrAWIW)  # eq 28
 

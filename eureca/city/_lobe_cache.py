@@ -1,12 +1,12 @@
-"""Persistent, weather-independent lobe fits. Never deserialize Python objects."""
+"""Cache geometry fits and sun-dependent exposure separately as numeric arrays."""
 import hashlib
-import os
 from pathlib import Path
-import tempfile
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 import numpy as np
 
+from eureca.city._cache_io import atomic_file
+from eureca.city._progress import _progress
 from eureca.building.geometry import directional_lobes as lobes
 
 
@@ -41,17 +41,10 @@ def save(path, receivers):
             counts.append(len(record.caster_ids))
             ids.append(record.caster_ids)
             packed.append(record.packed)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        name = Path(tmp.name)
-    try:
-        with name.open("wb") as stream:
-            np.savez(stream, key=path.stem, normals=normals, pieces=pieces, weights=weights,
-                     azimuths=azimuths, counts=counts, ids=np.concatenate(ids),
-                     packed=np.concatenate(packed))
-        os.replace(name, path)
-    finally:
-        name.unlink(missing_ok=True)
+    with atomic_file(path) as stream:
+        np.savez(stream, key=path.stem, normals=normals, pieces=pieces, weights=weights,
+                 azimuths=azimuths, counts=counts, ids=np.concatenate(ids),
+                 packed=np.concatenate(packed))
 
 
 def load(path, receivers):
@@ -84,3 +77,56 @@ def load(path, receivers):
         return result
     except (OSError, EOFError, TypeError, ValueError, KeyError, BadZipFile):
         return None
+
+
+def exposure_path(fit_path, azimuth, elevation):
+    """Sun angles include calendar, location and timestep effects, in order."""
+    digest = hashlib.sha256(repr((1, fit_path.stem, lobes.GAMMA)).encode())
+    for angles in (azimuth, elevation):
+        digest.update(repr((angles.shape, angles.dtype.str)).encode())
+        digest.update(angles.tobytes())
+    return fit_path.with_name("exposure-" + digest.hexdigest() + ".npz")
+
+
+_BLOCK = 128
+
+
+def _blocks(receivers):
+    surfaces = list(receivers)
+    for start in range(0, len(surfaces), _BLOCK):
+        yield str(start), surfaces[start:start + _BLOCK]
+
+
+def save_exposure(path, receivers):
+    """Store only non-unit samples. Limit temporary storage to 128 surfaces."""
+    with atomic_file(path) as stream, ZipFile(stream, "w") as archive:
+        archive.writestr("key", path.stem)
+        for key, block in _blocks(receivers):
+            values = np.stack([s.direct_sunlit_fraction for s in block]).ravel()
+            indices = np.flatnonzero(values != 1.)
+            with archive.open(key + "-index.npy", "w") as entry:
+                np.save(entry, indices.astype(np.uint32), allow_pickle=False)
+            with archive.open(key + "-values.npy", "w") as entry:
+                np.save(entry, values[indices], allow_pickle=False)
+
+
+def load_exposure(path, receivers, steps):
+    """Restore independent writable vectors with the original float precision."""
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            if data["key"] != path.stem.encode():
+                return False
+            for key, block in _progress(_blocks(receivers), "Lobe shading: loading exposure blocks",
+                                        total=(len(receivers) + _BLOCK - 1) // _BLOCK):
+                indices, values = data[key + "-index"], data[key + "-values"]
+                if (indices.dtype != np.uint32 or indices.ndim != 1
+                        or values.dtype != np.float64 or values.shape != indices.shape
+                        or np.any(indices >= len(block) * steps)):
+                    return False
+                dense = np.ones((len(block), steps))
+                dense.ravel()[indices] = values
+                for surface, vector in zip(block, dense):
+                    surface.direct_sunlit_fraction = vector
+        return True
+    except (OSError, EOFError, TypeError, ValueError, KeyError, BadZipFile):
+        return False

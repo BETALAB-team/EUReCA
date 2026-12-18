@@ -14,6 +14,8 @@ from eureca.building.geometry.directional_lobes import RADIUS_M, fit_record, sun
 class DistrictLobeShading:
     def __init__(self, physical_surfaces, buildings, *, cache_dir=None):
         self.cache_hit = False
+        self.exposure_cache_hit = False
+        self._fit_path = None
         path = None
         if cache_dir is not None:
             receivers = {}
@@ -25,6 +27,7 @@ class DistrictLobeShading:
             if receivers:
                 ordered = [(owner, surface) for surface, owner in receivers.items()]
                 path = _lobe_cache.cache_path(cache_dir, physical_surfaces, ordered)
+                self._fit_path = path
                 cached = _lobe_cache.load(path, ordered)
                 if cached is not None:
                     self.receivers = cached
@@ -76,6 +79,13 @@ class DistrictLobeShading:
         # EUReCA's weather azimuth has zero at south. The paper uses zero at north.
         azimuth = (np.asarray(hourly_data["solar_position_azimuth"]) + 180.) % 360.
         elevation = np.asarray(hourly_data["solar_position_elevation"])
+        self.exposure_cache_hit = False
+        path = None
+        if self._fit_path is not None:
+            path = _lobe_cache.exposure_path(self._fit_path, azimuth, elevation)
+            if _lobe_cache.load_exposure(path, self.receivers, len(azimuth)):
+                self.exposure_cache_hit = True
+                return
         directions = sun_directions(azimuth, elevation)
         label = "Lobe shading: hourly exposure" + (" (cached fits)" if self.cache_hit else "")
         for surface, (normal, records) in _progress(self.receivers.items(), label):
@@ -87,3 +97,5 @@ class DistrictLobeShading:
             sunlit = np.ones(len(azimuth))
             sunlit[front_daylight] = 1. - np.clip(shaded, 0., 1.)
             surface.direct_sunlit_fraction = sunlit
+        if path is not None:
+            _lobe_cache.save_exposure(path, self.receivers)

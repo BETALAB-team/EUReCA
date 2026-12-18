@@ -242,17 +242,34 @@ for warm and first-run costs, the crossover and limitations.
 
 #### Repeating district simulations
 
-Pass `shading_cache="run-cache"` to `City` or `--shading-cache run-cache` to
-the CLI to reuse lobe fits across processes. The Spyder example enables this
-under the selected output folder. The Python API and CLI default to no cache.
-Read `city.shading_cache_hit` to check reuse. Legacy and disabled shading
-do not create cache files.
+Pass `shading_cache="run-cache"` and/or `thermal_cache="run-cache"` to
+`City`. The CLI accepts `--shading-cache run-cache` and `--thermal-cache run-cache`.
+The Python API and CLI default to no disk cache. The Spyder example saves
+reusable files under the selected output folder. It enables thermal caching
+for 2C by default. In the 1,000-building test, calculating 1C parameters took
+about as long as validating and reading them.
 
-The cache stores numeric lobe records in one NPZ per geometry. A change to
-caster or receiver vertices, normals, courtyard holes, ownership relationships
-or the fitting backend triggers a new fit. Each new City applies its own sun
-angles, so weather, schedule and setpoint changes can reuse the same fit.
-Remove old NPZ files to reclaim disk space. A missing or damaged file is rebuilt.
+| City flag after initialization | Reused data | When to recalculate |
+| --- | --- | --- |
+| `shading_cache_hit` | Lobe fits | Changes to vertices, normals, holes, ownership relationships or fitting backend |
+| `exposure_cache_hit` | Hourly sunlit fractions | New fit geometry or different ordered solar azimuths or elevations |
+| `thermal_cache_hit` | Zone heat transfer, resistance and capacity parameters | Changes to model, surface areas after overlap correction, construction or window thermal properties |
+
+Only lobe shading uses the two shading caches. Hourly exposure stores exact
+float64 fractions for samples below full exposure and restores other hours
+as fully sunlit. Legacy and disabled shading can still reuse thermal parameters.
+The thermal cache excludes weather, schedules, internal gains, airflows, HVAC
+sizing and simulation state. These are prepared for each run. Cache entries
+are numeric NPZ files and can be removed to reclaim disk space.
+
+To compare initial and repeat runs, use the same cache directory and two
+different output directories. `exposure_s` and `thermal_parameters_s` are
+already included in `city_s`. Exposure is also included in `geometry_s`.
+
+~~~sh
+python benchmarks/benchmark_district.py 2C lobe --low-memory --summary-only --shading-cache cache --thermal-cache cache --out first
+python benchmarks/benchmark_district.py 2C lobe --low-memory --summary-only --shading-cache cache --thermal-cache cache --out repeat
+~~~
 
 For a series of schedule scenarios with fixed geometry, envelope and weather,
 construct one fresh City and call `city.simulate(low_memory=True,

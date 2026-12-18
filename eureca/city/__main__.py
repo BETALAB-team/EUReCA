@@ -26,7 +26,8 @@ def main(argv=None):
         default=Path("output_folder"),
         help="directory for simulation results and logs (default: ./output_folder)",
     )
-    parser.add_argument("--shading-cache", type=Path, help="directory for reusable lobe shading fits")
+    parser.add_argument("--shading-cache", type=Path, help="directory for reusable lobe fits and hourly exposure")
+    parser.add_argument("--thermal-cache", type=Path, help="directory for reusable zone parameters")
     parser.add_argument("--shading-backend", choices=BACKENDS, default="dynamic",
                         help="urban direct-beam shading method (default: dynamic)")
     parser.add_argument("--lobe-min-buildings", type=int,
@@ -74,6 +75,7 @@ def main(argv=None):
         shading_calculation=True,
         shading_backend=args.shading_backend,
         shading_cache=args.shading_cache,
+        thermal_cache=args.thermal_cache,
         lobe_min_buildings=args.lobe_min_buildings,
         building_model="1C",
         output_folder=str(output_dir),

@@ -118,9 +118,26 @@ def fit(az, el, values, initial, lo, hi):
 def query(az, el, params, gamma):
     """Combine only lobes with support at this sun position."""
     out = np.zeros(len(az))
-    for k in range(len(az)):
-        peak, total, log_clear = 0., 0., 0.
+    # Index the compact lobes by ten-degree azimuth sectors. Include every
+    # lobe touching the sector and retain its original summation order.
+    use_bins = len(az) >= 128 and len(params) >= 8
+    bins = 36 if use_bins else 1
+    indices = np.empty((bins, len(params)), dtype=np.int32)
+    counts = np.zeros(bins, dtype=np.int32)
+    for sector in range(bins):
+        center = sector * 10. + 5.
         for j in range(len(params)):
+            distance = abs((center - params[j, 0] + 180.) % 360. - 180.)
+            if not use_bins or distance <= 5.000001 + max(.05, params[j, 2]):
+                indices[sector, counts[sector]] = j
+                counts[sector] += 1
+    for k in range(len(az)):
+        if not math.isfinite(az[k]):
+            continue
+        sector = min(35, int((az[k] % 360.) / 10.)) if use_bins else 0
+        peak, total, log_clear = 0., 0., 0.
+        for pos in range(counts[sector]):
+            j = indices[sector, pos]
             y = (el[k]-params[j, 1])/max(.05, params[j, 3])
             if abs(y) >= 1.:
                 continue

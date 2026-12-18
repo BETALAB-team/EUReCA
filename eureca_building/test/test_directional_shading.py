@@ -187,13 +187,22 @@ def test_persistent_lobe_cache_reuses_fit_but_applies_new_weather(tmp_path, monk
     assert not first.cache_hit
     weather = {"solar_position_azimuth": [-180., -180.], "solar_position_elevation": [45., -5.]}
     first.apply_weather(weather)
+    assert not first.exposure_cache_hit
     assert face.direct_sunlit_fraction[0] < 1.
     other, buildings = scene()
     monkeypatch.setattr(_lobe_shading, "surface_faces", lambda *_: pytest.fail("unexpected refit"))
     second = DistrictLobeShading([("B", wall(2, 8))], buildings, cache_dir=tmp_path)
     assert second.cache_hit
     second.apply_weather(weather)
+    assert second.exposure_cache_hit
     np.testing.assert_array_equal(other.direct_sunlit_fraction, face.direct_sunlit_fraction)
+    next(tmp_path.glob("exposure-*.npz")).write_bytes(b"damaged")
+    second.apply_weather(weather)
+    assert not second.exposure_cache_hit
+    np.testing.assert_array_equal(other.direct_sunlit_fraction, face.direct_sunlit_fraction)
+    second.apply_weather({"solar_position_azimuth": [-180., -180.], "solar_position_elevation": [-5., 45.]})
+    assert not second.exposure_cache_hit
+    np.testing.assert_array_equal(other.direct_sunlit_fraction, face.direct_sunlit_fraction[::-1])
     second.apply_weather({"solar_position_azimuth": [-180.], "solar_position_elevation": [-5.]})
     np.testing.assert_array_equal(other.direct_sunlit_fraction, [1.])
 
@@ -215,3 +224,20 @@ def test_lobe_cache_invalidation_and_recovery(tmp_path):
     assert not fit(height=9).cache_hit
     face._normal *= -1
     assert not fit().cache_hit
+
+
+def test_sector_index_preserves_unfiltered_lobe_order():
+    from eureca.building.geometry import directional_lobes as lobes
+    if lobes._kernels is None:
+        pytest.skip("requires compiled query")
+    rng = np.random.default_rng(42)
+    params = rng.uniform([0., -30., 0., 0., 0.], [360., 90., 180., 90., 1.], (100, 5))
+    params[:3] = [[359.9, 15., 3., 25., .3], [0., 15., 2., 20., .6], [10., 15., .05, 2., .7]]
+    az = np.tile(np.arange(-360., 721., 10.), 4)
+    el = np.full_like(az, 15.)
+    el[100:] = rng.uniform(-5., 90., len(el)-100)
+    query = lobes._kernels.query
+    # Short calls use the exhaustive path, including the north seam.
+    exhaustive = np.concatenate([query(az[i:i+80], el[i:i+80], params, lobes.GAMMA)
+                                 for i in range(0, len(az), 80)])
+    np.testing.assert_array_equal(query(az, el, params, lobes.GAMMA), exhaustive)

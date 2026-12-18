@@ -98,3 +98,26 @@ def test_solar_inputs_keep_shading_local_and_clear_workspace():
     np.testing.assert_array_equal(solar.transmitted(irradiance, window, 1.)[0], clear)
     solar.equivalent_buffers(4, 12).fill(100.)
     assert not solar.equivalent_buffers(4, 5).any()
+
+
+@pytest.mark.parametrize("model", ["1C", "2C"])
+def test_envelope_cache_ignores_operating_state_and_tracks_materials(zone_inputs, model, tmp_path):
+    from eureca.city import _thermal_cache as cache
+
+    zone = zone_inputs[0]
+    buildings = {"A": SimpleNamespace(_thermal_zones_list=[zone])}
+    assert not cache.prepare(buildings, model, tmp_path)
+    expected = {key: getattr(zone, key) for key in cache._FIELDS[model]}
+    for key in expected:
+        delattr(zone, key)
+    zone.design_heating_system_power = 327.
+    assert cache.prepare(buildings, model, tmp_path)
+    assert zone.design_heating_system_power == 327.
+    assert {key: getattr(zone, key) for key in expected} == expected
+    next(tmp_path.glob("thermal-*.npz")).write_bytes(b"damaged")
+    assert not cache.prepare(buildings, model, tmp_path)
+    zone._surface_list[0].construction._u_value *= 1.1
+    assert not cache.prepare(buildings, model, tmp_path)
+    assert zone.Htr_op != expected["Htr_op"]
+    zone._surface_list[0].reduce_area(1.)
+    assert not cache.prepare(buildings, model, tmp_path)
