@@ -1,0 +1,8 @@
+{
+  "residential": {
+    "region": "Veneto",
+    "residents_per_dwelling": 2.2,
+    "sleeping_w_per_person": 75,
+    "awake_w_per_person": 120
+  }
+}
