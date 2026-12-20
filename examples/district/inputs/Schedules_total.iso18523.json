@@ -1,0 +1,10 @@
+{
+  "system_template": "services",
+  "profiles": ["office", "school", "university", "retail", "restaurant", "hotel", "hospital", "clinic"],
+  "aliases": {"services": "office", "shop": "retail", "food": "restaurant", "medical": "hospital"},
+  "beds_per_m2": 0.1,
+  "breaks": {
+    "school": [["01-01", "01-12"], ["03-20", "04-05"], ["07-24", "08-31"], ["12-23", "12-31"]],
+    "university": [["01-01", "01-12"], ["02-21", "04-05"], ["07-24", "09-23"], ["12-23", "12-31"]]
+  }
+}

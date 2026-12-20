@@ -48,7 +48,8 @@ def _scheduled_network(z, model, inf, vent):
     else:
         pairs, index = np.unique(np.column_stack((inf, vent)), axis=0, return_inverse=True)
         index = index.reshape(-1)
-    networks = [_network(z, model, i * cp, v * cp, 3600.) for i, v in pairs]
+    # Extra sensible conductance leaves moisture and air mass flows unchanged.
+    networks = [_network(z, model, i * cp + z.extra_heat_loss, v * cp, 3600.) for i, v in pairs]
     # The 1C equations use conductances, while 2C uses their reciprocals.
     coefficients, _, _, _, sigma = networks[0]
     thermal_flows = np.array([(n[1], n[2]) for n in networks])

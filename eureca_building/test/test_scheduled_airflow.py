@@ -25,6 +25,7 @@ if __name__ == "__main__":
     building, weather = prepare(sys.argv[1])
     hour = np.arange(8760) % 24
     for i, zone in enumerate(building._thermal_zones_list):
+        zone.extra_heat_loss = 30. + 10. * i
         ahu = zone.air_handling_unit
         zone.infiltration_air_flow_rate = np.where(hour < 6, 0., 0.1 + i * 0.02)
         ahu.air_flow_rate_kg_S = np.where((hour >= 8) & (hour < 19), 0.25, 0.)

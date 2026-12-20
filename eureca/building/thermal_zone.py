@@ -166,6 +166,8 @@ class ThermalZone(object):
         """
         self.name = name
         self._surface_list = surface_list
+        self.extra_heat_loss = 0.  # W/K, sensible air-to-outdoor path without mass exchange
+        self.ground_temperature = None  # optional weather-aligned degrees C
         if volume == None:
             logging.warning(f"Thermal zone {self.name}, the volume is not set. Initialized with 0 m3")
             self._volume = 0.
@@ -925,6 +927,13 @@ Thermal zone {self.name} 2C params:
         self.phi_st = (1 - self.Am / self.Atot - self.Htr_w / (9.1 * self.Atot)) * (phi_int['radiative [W]'] + phi_sol)
         self.phi_m = self.Am / self.Atot * (phi_int['radiative [W]'] + phi_sol)
 
+        # Shift the opaque boundary only. Windows and air flows still see outdoor air.
+        if self.ground_temperature is not None and self.Htr_op > 0:
+            floor_h = sum(s._opaque_area * s.construction._u_value for s in self._surface_list
+                          if s.surface_type == "GroundFloor")
+            delta = self.ground_temperature - weather.hourly_data["out_air_db_temperature"]
+            self.phi_m += self.Htr_em * (floor_h / self.Htr_op) * delta
+
         # For quasi-steadystate
         int_gain = phi_int['convective [W]'] + phi_int['radiative [W]']
         self.monthly_int_gain = get_monthly_value_from_annual_vector(int_gain, method = 'integral') # [J]
@@ -980,7 +989,8 @@ Thermal zone {self.name} 2C params:
                     Q_il_kon_A += convective_inward_solar_radiation
 
             if surface.surface_type == 'GroundFloor':
-                theta_eq[:, i] = T_ext * surface.construction._u_value * surface._opaque_area / self.UA_tot
+                boundary = T_ext if self.ground_temperature is None else self.ground_temperature
+                theta_eq[:, i] = boundary * surface.construction._u_value * surface._opaque_area / self.UA_tot
 
         # self.Q_il_str_A = self.Q_il_str_A.to_numpy()
         # self.carichi_sol = (Q_il_str_A_iw+ Q_il_str_A_aw).to_numpy()
@@ -1135,7 +1145,7 @@ Thermal zone {self.name} 2C params:
         phi_st = phi_load[1]
         phi_m = phi_load[2]
         Hve_vent = Hve[0]
-        Hve_inf = Hve[1]
+        Hve_inf = Hve[1] + self.extra_heat_loss
         tau = CONFIG.time_step
         rad_factor = sigma[0]
         conv_factor = sigma[1]
@@ -1236,7 +1246,8 @@ Thermal zone {self.name} 2C params:
         #     )
         # % Resistances and capacitances of the 7R2C model
         R_lue_ve = 1e20 if Hve[0] == 0 else 1 / Hve[0]
-        R_lue_inf = 1e20 if Hve[1] == 0 else 1 / Hve[1]
+        Hve_inf = Hve[1] + self.extra_heat_loss
+        R_lue_inf = 1e20 if Hve_inf == 0 else 1 / Hve_inf
 
         Q_il_kon = phi_load[0]  # convective heat gains (internal)
         Q_il_str_aw = phi_load[1]  # radiant heat gains on surface node AW (internal + solar)
