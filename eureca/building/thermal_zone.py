@@ -65,6 +65,8 @@ class ThermalZone(object):
         """
         self.name = name
         self._surface_list = surface_list
+        self.extra_heat_loss = 0.  # W/K, sensible air-to-outdoor path without mass exchange
+        self.ground_temperature = None  # optional weather-aligned degrees C
         if volume == None:
             logging.warning(f"Thermal zone {self.name}, the volume is not set. Initialized with 0 m3")
             self._volume = 0.
@@ -827,6 +829,13 @@ Thermal zone {self.name} 2C params:
         self.phi_st = (1 - self.Am / self.Atot - self.Htr_w / (9.1 * self.Atot)) * (phi_int['radiative [W]'] + phi_sol)
         self.phi_m = self.Am / self.Atot * (phi_int['radiative [W]'] + phi_sol)
 
+        # Shift the opaque boundary only. Windows and air flows still see outdoor air.
+        if self.ground_temperature is not None and self.Htr_op > 0:
+            floor_h = sum(s._opaque_area * s.construction._u_value for s in self._surface_list
+                          if s.surface_type == "GroundFloor")
+            delta = self.ground_temperature - weather.hourly_data["out_air_db_temperature"]
+            self.phi_m += self.Htr_em * (floor_h / self.Htr_op) * delta
+
         # For quasi-steadystate
         int_gain = phi_int['convective [W]'] + phi_int['radiative [W]']
         self.monthly_int_gain = get_monthly_value_from_annual_vector(int_gain, method = 'integral') # [J]
@@ -926,7 +935,8 @@ Thermal zone {self.name} 2C params:
                     Q_il_kon_A += convective_inward_solar_radiation
 
             if surface.surface_type == 'GroundFloor':
-                theta_eq[:, i] = T_ext * surface.construction._u_value * surface._opaque_area / self.UA_tot
+                boundary = T_ext if self.ground_temperature is None else self.ground_temperature
+                theta_eq[:, i] = boundary * surface.construction._u_value * surface._opaque_area / self.UA_tot
 
         # self.Q_il_str_A = self.Q_il_str_A.to_numpy()
         # self.carichi_sol = (Q_il_str_A_iw+ Q_il_str_A_aw).to_numpy()
@@ -1041,7 +1051,7 @@ Thermal zone {self.name} 2C params:
         phi_st = phi_load[1]
         phi_m = phi_load[2]
         Hve_vent = Hve[0]
-        Hve_inf = Hve[1]
+        H_out = Hve[1] + self.extra_heat_loss
         tau = CONFIG.time_step
         rad_factor = sigma[0]
         conv_factor = sigma[1]
@@ -1057,7 +1067,7 @@ Thermal zone {self.name} 2C params:
             Y[2, 1] = self.Htr_ms
             Y[2, 2] = -self.Cm / tau - self.Htr_em - self.Htr_ms
 
-            q[0] = Hve_inf * (T_set - T_e) + Hve_vent * (T_set - T_sup_AHU) - phi_ia + self.Htr_is * T_set \
+            q[0] = H_out * (T_set - T_e) + Hve_vent * (T_set - T_sup_AHU) - phi_ia + self.Htr_is * T_set \
                    + self._air_thermal_capacity * (T_set - self.Ta0) / tau
             q[1] = -self.Htr_is * T_set - phi_st - self.Htr_w * T_e
             q[2] = -self.Htr_em * T_e - phi_m - self.Cm * self.Tm0[0] / tau
@@ -1066,7 +1076,7 @@ Thermal zone {self.name} 2C params:
             return np.array([num for num in x[:1]] + [T_set] + [num for num in x[1:]]) # np.insert(x, 1, T_set)
 
         elif flag == 'phiset':
-            Y[0, 0] = -(self.Htr_is + Hve_inf + Hve_vent) - self._air_thermal_capacity / tau
+            Y[0, 0] = -(self.Htr_is + H_out + Hve_vent) - self._air_thermal_capacity / tau
             Y[0, 1] = self.Htr_is
             Y[1, 0] = self.Htr_is
             Y[1, 1] = -(self.Htr_is + self.Htr_w + self.Htr_ms)
@@ -1074,7 +1084,7 @@ Thermal zone {self.name} 2C params:
             Y[2, 1] = self.Htr_ms
             Y[2, 2] = -self.Cm / tau - self.Htr_em - self.Htr_ms
 
-            q[0] = -phi_HC_set * conv_factor - Hve_inf * T_e - Hve_vent * T_sup_AHU - phi_ia \
+            q[0] = -phi_HC_set * conv_factor - H_out * T_e - Hve_vent * T_sup_AHU - phi_ia \
                    - self._air_thermal_capacity * self.Ta0 / tau
             q[1] = -phi_HC_set * rad_factor - phi_st - self.Htr_w * T_e
             q[2] = -self.Htr_em * T_e - phi_m - self.Cm * self.Tm0[0] / tau
@@ -1153,7 +1163,8 @@ Thermal zone {self.name} 2C params:
         #     )
         # % Resistances and capacitances of the 7R2C model
         R_lue_ve = 1e20 if Hve[0] == 0 else 1 / Hve[0]
-        R_lue_inf = 1e20 if Hve[1] == 0 else 1 / Hve[1]
+        H_out = Hve[1] + self.extra_heat_loss
+        R_out = 1e20 if H_out == 0 else 1 / H_out
 
         Q_il_kon = phi_load[0]  # convective heat gains (internal)
         Q_il_str_aw = phi_load[1]  # radiant heat gains on surface node AW (internal + solar)
@@ -1203,7 +1214,7 @@ Thermal zone {self.name} 2C params:
             q[1] = -Q_il_str_aw
             q[2] = -theta_I_lu / self.RalphaStarIL
             q[3] = theta_I_lu / self.RalphaStarIL - Q_il_kon \
-                   - (theta_lue - theta_I_lu) / R_lue_inf \
+                   - (theta_lue - theta_I_lu) / R_out \
                    - (theta_sup - theta_I_lu) / R_lue_ve \
                    + self._air_thermal_capacity * (theta_I_lu - self.Ta0) / tau
             q[4] = -Q_il_str_iw
@@ -1239,7 +1250,7 @@ Thermal zone {self.name} 2C params:
             Y[2, 4] = 1 / self.RalphaStarIW
 
             Y[3, 2] = 1 / self.RalphaStarIL
-            Y[3, 3] = -1 / self.RalphaStarIL - 1 / R_lue_inf - 1 / R_lue_ve - self._air_thermal_capacity / tau
+            Y[3, 3] = -1 / self.RalphaStarIL - 1 / R_out - 1 / R_lue_ve - self._air_thermal_capacity / tau
 
             Y[4, 2] = 1 / self.RalphaStarIW
 
@@ -1255,7 +1266,7 @@ Thermal zone {self.name} 2C params:
             q[0] = -theta_A_eq / self.RrestAW - self.C1AW * self.Tm0[0] / tau
             q[1] = -Q_hk_aw - Q_il_str_aw
             q[2] = 0
-            q[3] = -Q_hk_kon - Q_il_kon - theta_lue / R_lue_inf - theta_sup / R_lue_ve - self._air_thermal_capacity * self.Ta0 / tau
+            q[3] = -Q_hk_kon - Q_il_kon - theta_lue / R_out - theta_sup / R_lue_ve - self._air_thermal_capacity * self.Ta0 / tau
             q[4] = -Q_hk_iw - Q_il_str_iw
             q[5] = -self.C1IW * self.Tm0[1] / tau
 

@@ -6,6 +6,9 @@ __license__ = "MIT"
 __version__ = "0.1"
 __maintainer__ = "Enrico Prataviera"
 
+import copy
+import json
+from pathlib import Path
 import os
 import logging
 from datetime import date
@@ -13,6 +16,7 @@ from datetime import date
 import pandas as pd
 import numpy as np
 
+from eureca.city import iso18523, residential
 from eureca_building.config import CONFIG
 from eureca_building.schedule import Schedule
 from eureca_building.internal_load import People, Lights, ElectricLoad, InternalLoad
@@ -35,14 +39,18 @@ def _holiday_indices(value):
     return days
 
 
-def load_schedules(path):
+def load_schedules(path, *, solar_elevation=None):
     """Load daily profiles from the archetype sheets of a schedule workbook.
 
     Parameters
     ----------
     path : str
         Workbook path. The GeneralData sheet provides archetype settings
-        and the shared list of holiday day indices.
+        and the shared list of holiday day indices. An optional adjacent
+        <workbook stem>.iso18523.json selects representative profiles. A matching
+        <workbook stem>.residential.json selects household gains.
+    solar_elevation : array-like, optional
+        Solar elevation in degrees on the simulation grid for daylight dimming.
 
     Returns
     -------
@@ -65,14 +73,53 @@ def load_schedules(path):
     holiday_list = settings_sheet["Holidays from 0 to 364"].iloc[0]
     holidays = _holiday_indices(holiday_list)
 
+    presets = {}
+    if isinstance(path, (str, os.PathLike)):
+        sidecar = Path(path).with_suffix(".iso18523.json")
+        if sidecar.is_file():
+            presets = json.loads(sidecar.read_text(encoding="utf-8"))
+    profiles = presets.get("profiles", [])
+    aliases = presets.get("aliases", {})
     end_uses = {}
     for archetype_name, archetype_sheet in sheets.items():
-        if archetype_name == "GeneralData":
+        if archetype_name == "GeneralData" or archetype_name in profiles or archetype_name in aliases:
             continue
         daily_profiles = archetype_sheet.iloc[1:]  # Skip only the units row.
         end_uses[archetype_name] = EndUse.load_daily_sched(
             archetype_name, daily_profiles, general_data, holidays
         )
+    for name in profiles:
+        # Keep workbook system settings, using the specified template for new uses.
+        template = name if name in general_data.index else next(
+            (label for label, target in aliases.items()
+             if target == name and label in general_data.index), presets["system_template"]
+        )
+        scalars = general_data.loc[[template]].rename(index={template: name})
+        scalars.loc[name, ["DomesticHotWater calculation", "Appliances calculation"]] = "Schedule"
+        use = EndUse.load_daily_sched(
+            name, iso18523.daily_profiles(name, presets), scalars,
+            iso18523.holidays_for(name, presets, holidays),
+        )
+        ahu = use.air_handling_unit_system
+        ahu["ahu_availability"].schedule[ahu["ventilation_flow_rate"].schedule.schedule == 0] = 0
+        end_uses[name] = use
+    for alias, target in aliases.items():
+        if target not in profiles or alias in profiles:
+            raise ValueError(f"Invalid ISO schedule alias {alias!r} -> {target!r}")
+        end_uses[alias] = end_uses[target]
+    if isinstance(path, (str, os.PathLike)):
+        household_file = Path(path).with_suffix(".residential.json")
+        if household_file.is_file():
+            households = json.loads(household_file.read_text(encoding="utf-8"))
+            for name, settings in households.items():
+                use = end_uses[name]
+                gains = residential.dwelling_gains(settings, holidays, solar_elevation)
+                for key, values in gains.items():
+                    load = use.heat_gains[key]
+                    load.unit = "W"
+                    load.schedule.schedule = values
+                use.gains_per_dwelling = True
+                use.scalar_data["Appliances calculation"] = "Schedule"
     return end_uses
 
 
@@ -98,6 +145,7 @@ class EndUse:
         # Inizialization
         
         self.name = name
+        self.gains_per_dwelling = False
 
         # Schedules in files are set using hourly timestep
         self.heat_gains = {
@@ -653,6 +701,15 @@ class EndUse:
     #         self.scalar_data['outdoorAirRatio'] = float(arch['OutAirRatio'])
     #     except KeyError:
     #         raise KeyError(f'ERROR Archetype object {self.name}: can not find all schedules')
+
+    def zone_gains(self, number_of_units):
+        """Scale only household profiles, leaving the shared templates intact."""
+        for key in ("appliances", "people", "lighting"):
+            gain = self.heat_gains[key]
+            if self.gains_per_dwelling:
+                gain = copy.copy(gain)
+                gain.nominal_value = number_of_units
+            yield gain
 
     @staticmethod
     def rescale_df(ts, sched_df):

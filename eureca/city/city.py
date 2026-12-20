@@ -39,6 +39,20 @@ from eureca.building.occupant.electric_load_italian_distribution import get_ital
 #%% ---------------------------------------------------------------------------------------------------
 #%% City class
 
+def _soil_temperature(path, depth, time_index):
+    """Expand one EPW ground temperature record to the weather time grid."""
+    with open(path, encoding="latin1") as stream:
+        fields = next((line.strip().split(",") for line in stream
+                       if line.startswith("GROUND TEMPERATURES,")), None)
+    if fields and np.isfinite(depth) and depth > 0:
+        for i in range(2, 2 + 16 * int(fields[1]), 16):
+            if float(fields[i]) == depth:
+                monthly = np.asarray(fields[i + 4:i + 16], dtype=float)
+                if monthly.size == 12 and np.isfinite(monthly).all() and (abs(monthly) < 100).all():
+                    return monthly[time_index.month - 1]
+    raise ValueError(f"No valid EPW ground temperatures at {depth} m")
+
+
 class City():
     '''This class manages the city simulation via json input file: geojson or cityjson
     '''
@@ -133,7 +147,10 @@ class City():
             urban_shading_tol = CONFIG.urban_shading_tolerances
         )
         self.envelopes_dict = load_envelopes(self.envelopes_dict_path)  # Envelope file loading
-        self.end_uses_dict = load_schedules(self.end_uses_dict_path)
+        self.end_uses_dict = load_schedules(
+            self.end_uses_dict_path,
+            solar_elevation=self.weather_file.hourly_data["solar_position_elevation"],
+        )
         self.systems_templates = load_system_templates(self.systems_templates_path) if self.systems_templates_path is not None else None
 
     def initializer(self):
@@ -743,6 +760,21 @@ class City():
             self.cityjson.loc[i,"new_id"] = id
             self.json_buildings[id] = self.cityjson.loc[i].to_dict()
             bd_data = self.json_buildings[id]
+            extra = bd_data.get("AdditionalHeatLoss_W_K")
+            extra = 0. if pd.isna(extra) else float(extra)
+            if not np.isfinite(extra) or extra < 0:
+                raise ValueError(f"{id}: AdditionalHeatLoss_W_K must be finite and nonnegative")
+            depth = bd_data.get("GroundDepth_m")
+            soil = None if pd.isna(depth) else _soil_temperature(
+                self.weather_file_path, float(depth), self.weather_file.hourly_data["time_index"])
+            ratio = bd_data.get("WindowToWallRatio")
+            ratio = 0.125 if pd.isna(ratio) else float(ratio)
+            facade = bd_data.get("FacadeAreaCoeff")
+            facade = 1.0 if pd.isna(facade) else float(facade)
+            if not np.isfinite(facade) or facade <= 0:
+                raise ValueError(f"{id}: FacadeAreaCoeff must be finite and positive")
+            if not 0 <= ratio <= 0.999:
+                raise ValueError(f"{id}: WindowToWallRatio must be between 0 and 0.999")
             try:
                 n_floors = int(self.cityjson.loc[i]['Floors'])
             except ValueError:
@@ -864,6 +896,15 @@ class City():
                 # Creation of surfaces
                 if bd_data["Simulate"]:
                     envelope = self.envelopes_dict[bd_data['Envelope']]  # Age-class of the building
+                    ground = envelope.ground_floor
+                    factor = bd_data.get("GroundFloorFactor")
+                    if not pd.isna(factor):
+                        factor = float(factor)
+                        if not 0 < factor <= 1:
+                            raise ValueError(f"{id}: GroundFloorFactor must be in (0, 1]")
+                        # Replace the standard ground reduction without changing layers.
+                        ground = copy.copy(ground)
+                        ground._u_value = factor / ground.thermal_resistance
 
                 maximum_footprint_area = 0.
                 for part_k, part_v in building_parts_data.items():
@@ -887,10 +928,10 @@ class City():
                         if surface.surface_type in ["GroundFloor","Roof"]:
                             surface.reduce_area(area_of_int_rings)
 
-                        # TODO: Update wwr calculation
-
                         if surface.surface_type == "ExtWall":
-                            surface._wwr = 0.125
+                            surface._wwr = ratio
+                            if facade != 1.0:
+                                surface.apply_ext_surf_coeff(facade)
 
                         if bd_data["Simulate"]:
                             if surface.surface_type in ["GroundFloor","ExtWall", "Roof"]:
@@ -898,7 +939,7 @@ class City():
                             surface.construction = {
                                 "ExtWall": envelope.external_wall,
                                 "Roof": envelope.roof,
-                                "GroundFloor": envelope.ground_floor,
+                                "GroundFloor": ground,
                             }[surface.surface_type]
 
                             surface.window = envelope.window
@@ -916,6 +957,14 @@ class City():
             if bd_data["Simulate"]:
                 # Add internal walls and ceilings 3.3 m height
                 floor_height = self.cityjson.loc[i]['Height'] / n_floors
+                # Optional whole-building net heated m2, shared by floor count.
+                net_area = bd_data.get("NetFloorArea")
+                area_per_floor = maximum_footprint_area
+                if not pd.isna(net_area):
+                    net_area = float(net_area)
+                    if not np.isfinite(net_area) or net_area <= 0:
+                        raise ValueError(f"{name}: NetFloorArea must be finite and positive")
+                    area_per_floor = net_area / n_floors
                 surf_counter = 0
 
                 building_parts_data["single End Use"]["number of floors"] = n_floors
@@ -949,19 +998,29 @@ class City():
                         )
                     )
 
-                    n_units = int(np.around(maximum_footprint_area * part_v["number of floors"] / 77.))
+                    zone_area = area_per_floor * part_v["number of floors"]
+                    n_units = int(np.around(zone_area / 77.))
                     if n_units == 0: n_units = 1
 
                     part_v["tz"] = ThermalZone(
                         name=f"Bd {name} thermal zone {part_k}",
                         surface_list= part_v["surfaces objs"],
-                        net_floor_area=maximum_footprint_area * part_v["number of floors"],
+                        net_floor_area=zone_area,
                         volume=maximum_footprint_area * part_v["number of floors"] * floor_height * bd_data["VolCoeff"],
                         number_of_units=n_units, # 77 average flor area of an appartment according to ISTAT
                     )
+                    zone = part_v["tz"]
+                    zone.extra_heat_loss = extra * part_v["number of floors"] / n_floors
+                    zone.ground_temperature = soil
 
-                
-                if self.cityjson.loc[i]['Lower End Use'] != '' and (self.cityjson.loc[i]['Lower End Use'] != self.cityjson.loc[i]['Upper End Use']):
+                lower, upper = bd_data["Lower End Use"], bd_data["Upper End Use"]
+                # Aliases of the same installed profile share one thermal zone.
+                if lower != upper and lower in self.end_uses_dict and (
+                    self.end_uses_dict[lower] is self.end_uses_dict.get(upper)
+                ):
+                    bd_data["End Use"] = lower
+                    upper = lower
+                if lower != "" and lower != upper:
                     tz_list = [building_parts_data["upper End Use"]["tz"], building_parts_data["lower End Use"]["tz"]]
                 else:
                     tz_list = [building_parts_data["single End Use"]["tz"]]
@@ -1047,11 +1106,7 @@ Lazio, Campania, Basilicata, Molise, Puglia, Calabria, Sicilia, Sardegna
                         use.heat_gains['people'],
                     )
                 else:
-                    tz.add_internal_load(
-                        use.heat_gains['appliances'],
-                        use.heat_gains['people'],
-                        use.heat_gains['lighting'],
-                    )
+                    tz.add_internal_load(*use.zone_gains(tz.number_of_units))
                 
                 tz.extract_convective_radiative_latent_electric_load()
                 {

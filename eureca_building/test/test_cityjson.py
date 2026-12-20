@@ -101,6 +101,52 @@ def test_cityjson_cube_matches_geojson(tmp_path, monkeypatch):
                                    rtol=0, atol=1e-8)
     assert city.output_geojson.geometry.iloc[0].equals(reference.output_geojson.geometry.iloc[0])
 
+    geojson["features"][0]["properties"]["NetFloorArea"] = 770.0
+    adjusted = load_city("heated.geojson", geojson)
+    adjusted.initializer()
+    heated, = adjusted.buildings_objects["1"]._thermal_zones_list
+    assert heated._net_floor_area == pytest.approx(770)
+    assert heated.number_of_units == 10
+    assert heated._volume == pytest.approx(zone._volume)
+    np.testing.assert_allclose([s._area for s in heated._surface_list],
+                               [s._area for s in zone._surface_list])
+
+    geojson["features"][0]["properties"].update(WindowToWallRatio=.25, FacadeAreaCoeff=.8)
+    facade = load_city("facade.geojson", geojson)
+    facade.initializer()
+    changed, = facade.buildings_objects["1"]._thermal_zones_list
+    assert changed._volume == pytest.approx(heated._volume)
+    assert changed._net_floor_area == pytest.approx(heated._net_floor_area)
+    for old, new in zip(heated._surface_list, changed._surface_list):
+        if old.surface_type == "ExtWall":
+            assert old._wwr == pytest.approx(.125)
+            assert new._area == pytest.approx(.8 * old._area)
+            assert new._glazed_area == pytest.approx(.25 * new._area)
+        else:
+            assert new._area == pytest.approx(old._area)
+
+    geojson["features"][0]["properties"].update(
+        GroundFloorFactor=.5, GroundDepth_m=2., AdditionalHeatLoss_W_K=30.)
+    boundary = load_city("boundary.geojson", geojson)
+    boundary.initializer()
+    z, = boundary.buildings_objects["1"]._thermal_zones_list
+    assert z.ground_temperature[0] == pytest.approx(7.54)
+    assert z.ground_temperature[-1] == pytest.approx(10.61)
+    assert changed.ground_temperature is None and changed.extra_heat_loss == 0
+    assert z.extra_heat_loss == 30
+    floor, = [s for s in z._surface_list if s.surface_type == "GroundFloor"]
+    assert floor.construction._u_value * floor.construction.thermal_resistance == pytest.approx(.5)
+    assert floor.construction is not boundary.envelopes_dict["1981-1990"].ground_floor
+    z._VDI6007_params()
+    for solve, index, kwargs in [(z.sensible_balance_1C, 0, {}),
+                                 (z.sensible_balance_2C, 4, {"T_e_eq": 5.})]:
+        def load(h):
+            z.extra_heat_loss = h
+            return solve("Tset", [0., 0.], T_e=5., T_sup_AHU=20.,
+                         phi_load=[0., 0., 0.], T_set=20., **kwargs)[index]
+        assert load(30.) - load(0.) == pytest.approx(450.)
+
+
 
 @pytest.mark.parametrize("filename", ["Example_District.geojson", "Example_District - Copia.geojson"])
 def test_solar_scenario_preserves_input_column_spelling(tmp_path, monkeypatch, filename):
